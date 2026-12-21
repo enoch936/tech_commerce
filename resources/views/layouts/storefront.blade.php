@@ -18,24 +18,24 @@ $etConfig = [
     'user' => auth()->check() ? ['name' => auth()->user()->name, 'email' => auth()->user()->email] : null,
 ];
 @endphp
-<script type="application/json" id="et-config">@json($etConfig)</script>
+<script type="application/json" id="et-config" nonce="{{ $cspNonce ?? '' }}">@json($etConfig)</script>
 </head>
 <body>
 @yield('content')
-<script src="/assets/js/helpers.js"></script>
-<script src="/assets/js/api.js"></script>
-<script src="/assets/js/state.js"></script>
-<script src="/assets/js/data.js"></script>
-<script src="/assets/js/shop.js"></script>
-<script src="/assets/js/bag.js"></script>
-<script src="/assets/js/product-detail.js"></script>
-<script src="/assets/js/layers.js"></script>
-<script src="/assets/js/checkout.js"></script>
-<script src="/assets/js/hero.js"></script>
-<script src="/assets/js/fleet.js"></script>
-<script src="/assets/js/bar.js"></script>
-<script src="/assets/js/events.js"></script>
-<script src="/assets/js/app.js"></script>
-<script type="module" src="/assets/js/hero-scene.js"></script>
+<script src="/assets/js/helpers.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/api.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/state.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/data.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/shop.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/bag.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/product-detail.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/layers.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/checkout.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/hero.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/fleet.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/bar.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/events.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/app.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script type="module" src="/assets/js/hero-scene.js" nonce="{{ $cspNonce ?? '' }}"></script>
 </body>
 </html>

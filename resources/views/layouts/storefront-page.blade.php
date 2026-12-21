@@ -40,6 +40,6 @@
 </main>
 
 @include('home.partials.footer')
-<script src="/assets/js/auth-pages.js"></script>
+<script src="/assets/js/auth-pages.js" nonce="{{ $cspNonce ?? '' }}"></script>
 </body>
 </html>
