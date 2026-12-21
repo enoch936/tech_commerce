@@ -58,7 +58,7 @@ Prices are seeded with the original numeric values but displayed in ETB. All fut
 
 ## Current status
 
-The home page MVC conversion is in place. Composer package installation and `artisan` verification are still pending because the local network could not complete the Composer download reliably. The source tree is ready for `composer install` on a machine with working package access.
+The home page MVC conversion is in place. Dependencies are installed locally with `composer.lock` committed, and `artisan route:list` plus `artisan serve` were verified successfully. Local verification used PHP 8.2 with `--ignore-platform-req=php`; deployment still requires PHP 8.4.27 or later.
 
 ## Verification checklist
 
