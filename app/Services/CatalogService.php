@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Category;
+use App\Models\Product;
+use App\Repositories\CatalogRepository;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+class CatalogService
+{
+    public function __construct(private readonly CatalogRepository $catalog)
+    {
+    }
+
+    public function products(array $filters = []): LengthAwarePaginator
+    {
+        return $this->catalog
+            ->products($filters, (int) data_get($filters, 'per_page', 12))
+            ->through(fn (Product $product): array => $this->presentProduct($product));
+    }
+
+    public function product(string $slug): ?array
+    {
+        $product = $this->catalog->findProductBySlug($slug);
+
+        return $product ? $this->presentProduct($product) : null;
+    }
+
+    public function productById(int $id): ?array
+    {
+        $product = $this->catalog->findProduct($id);
+
+        return $product ? $this->presentProduct($product) : null;
+    }
+
+    public function productVariant(int $id): ?array
+    {
+        $variant = $this->catalog->findVariant($id);
+
+        if (! $variant) {
+            return null;
+        }
+
+        return [
+            'id' => (int) data_get($variant, 'id', 0),
+            'product_id' => (int) data_get($variant, 'product_id', 0),
+            'name' => data_get($variant, 'name'),
+            'sku' => data_get($variant, 'sku'),
+            'price' => data_get($variant, 'price'),
+            'stock' => (int) data_get($variant, 'stock_quantity', 0),
+            'attributes' => data_get($variant, 'attributes') ?: [],
+        ];
+    }
+
+    public function featured(int $limit = 8): array
+    {
+        return $this->catalog->featuredProducts($limit)
+            ->map(fn (Product $product): array => $this->presentProduct($product))
+            ->all();
+    }
+
+    public function categories(): array
+    {
+        return $this->catalog->categories()->map(fn (Category $category): array => [
+            'id' => (int) data_get($category, 'id', 0),
+            'name' => (string) data_get($category, 'name', ''),
+            'slug' => (string) data_get($category, 'slug', ''),
+            'description' => data_get($category, 'description'),
+            'image' => data_get($category, 'image_path'),
+        ])->all();
+    }
+
+    public function setting(string $key, ?string $default = null): ?string
+    {
+        return $this->catalog->setting($key, $default);
+    }
+
+    public function currency(): string
+    {
+        return (string) ($this->setting('store.currency', null) ?: $this->setting('currency', 'ETB') ?: 'ETB');
+    }
+
+    public function presentProduct(Product $product): array
+    {
+        $id = (int) data_get($product, 'id', 0);
+        $category = data_get($product, 'category_id') ? $this->catalog->findCategory((int) data_get($product, 'category_id')) : null;
+        $brand = data_get($product, 'brand_id') ? $this->catalog->findBrand((int) data_get($product, 'brand_id')) : null;
+
+        return [
+            'id' => $id,
+            'name' => (string) data_get($product, 'name', ''),
+            'slug' => (string) data_get($product, 'slug', ''),
+            'description' => data_get($product, 'description') ?: data_get($product, 'short_description'),
+            'short_description' => data_get($product, 'short_description'),
+            'price' => round((float) data_get($product, 'price', 0), 2),
+            'compare_at_price' => data_get($product, 'compare_at_price'),
+            'currency' => data_get($product, 'currency') ?: $this->currency(),
+            'badge' => data_get($product, 'badge'),
+            'sku' => data_get($product, 'sku'),
+            'rating' => (float) data_get($product, 'rating_average', 0),
+            'reviews_count' => (int) data_get($product, 'rating_count', 0),
+            'stock' => (int) data_get($product, 'stock_quantity', 0),
+            'is_active' => (bool) data_get($product, 'is_active', true),
+            'is_featured' => (bool) data_get($product, 'is_featured', false),
+            'category' => $category ? [
+                'id' => (int) data_get($category, 'id', 0),
+                'name' => (string) data_get($category, 'name', ''),
+                'slug' => (string) data_get($category, 'slug', ''),
+            ] : null,
+            'brand' => $brand ? [
+                'id' => (int) data_get($brand, 'id', 0),
+                'name' => (string) data_get($brand, 'name', ''),
+                'slug' => (string) data_get($brand, 'slug', ''),
+                'logo' => data_get($brand, 'logo_path'),
+            ] : null,
+            'images' => $this->catalog->images($id)->map(fn ($image): array => [
+                'id' => (int) data_get($image, 'id', 0),
+                'url' => data_get($image, 'url'),
+                'alt' => data_get($image, 'alt_text') ?: data_get($product, 'name', ''),
+                'position' => (int) data_get($image, 'sort_order', 0),
+                'is_primary' => (bool) data_get($image, 'is_primary', false),
+            ])->values()->all(),
+            'variants' => $this->catalog->variants($id)->map(fn ($variant): array => [
+                'id' => (int) data_get($variant, 'id', 0),
+                'name' => data_get($variant, 'name'),
+                'sku' => data_get($variant, 'sku'),
+                'price' => round((float) (data_get($variant, 'price') ?: data_get($product, 'price', 0)), 2),
+                'stock' => (int) data_get($variant, 'stock_quantity', 0),
+                'attributes' => data_get($variant, 'attributes') ?: [],
+            ])->values()->all(),
+            'reviews' => $this->catalog->reviews($id)->map(fn ($review): array => [
+                'id' => (int) data_get($review, 'id', 0),
+                'user_id' => data_get($review, 'user_id'),
+                'rating' => (int) data_get($review, 'rating', 0),
+                'title' => data_get($review, 'title'),
+                'body' => data_get($review, 'body'),
+                'created_at' => data_get($review, 'created_at'),
+            ])->values()->all(),
+        ];
+    }
+}

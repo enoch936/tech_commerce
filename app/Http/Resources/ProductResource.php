@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Resources;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ProductResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => data_get($this, 'id'),
+            'name' => data_get($this, 'name'),
+            'slug' => data_get($this, 'slug'),
+            'description' => data_get($this, 'description'),
+            'price' => data_get($this, 'price'),
+            'compare_at_price' => data_get($this, 'compare_at_price'),
+            'currency' => data_get($this, 'currency'),
+            'badge' => data_get($this, 'badge'),
+            'sku' => data_get($this, 'sku'),
+            'rating' => data_get($this, 'rating'),
+            'reviews_count' => data_get($this, 'reviews_count'),
+            'is_featured' => data_get($this, 'is_featured'),
+            'category' => data_get($this, 'category'),
+            'brand' => data_get($this, 'brand'),
+            'images' => data_get($this, 'images', []),
+            'variants' => data_get($this, 'variants', []),
+            'reviews' => data_get($this, 'reviews', []),
+        ];
+    }
+}

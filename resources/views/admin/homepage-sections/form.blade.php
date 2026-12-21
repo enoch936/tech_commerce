@@ -1,0 +1,33 @@
+<form method="POST" action="{{ $action }}" class="space-y-6">
+    @csrf
+    @if ($method)
+        @method($method)
+    @endif
+
+    <div class="grid gap-5 sm:grid-cols-2">
+        <x-input name="title" label="Title" :value="$section->title ?? null" required />
+        <x-select name="type" label="Section type" :options="['hero' => 'Hero', 'grid' => 'Grid', 'carousel' => 'Carousel', 'text' => 'Text']" :value="$section->type ?? 'text'" placeholder="Select type" />
+        <x-input name="sort_order" label="Sort order" type="number" :value="$section->sort_order ?? 0" />
+    </div>
+
+    <div>
+        <label for="content" class="block text-[13px] font-medium text-zinc-700 dark:text-zinc-300">Content</label>
+        <textarea id="content" name="content" rows="6" @class([
+            'mt-1 flex w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 text-[13px] text-zinc-950 shadow-sm outline-none transition-colors focus-visible:ring-1 focus-visible:ring-zinc-950 dark:border-zinc-800 dark:text-zinc-50 dark:focus-visible:ring-zinc-300',
+            'border-red-500' => $errors->has('content'),
+        ])>{{ old('content', $section->content ?? '') }}</textarea>
+        @error('content')
+            <p class="mt-1 text-[12px] text-red-600 dark:text-red-400">{{ $message }}</p>
+        @enderror
+    </div>
+
+    <label for="is_active" class="inline-flex items-center gap-2 text-[13px] text-zinc-700 dark:text-zinc-300">
+        <input id="is_active" name="is_active" type="checkbox" value="1" @checked(old('is_active', (bool) ($section->is_active ?? true))) class="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:ring-zinc-300">
+        Active
+    </label>
+
+    <div class="flex items-center gap-3 border-t border-zinc-200/80 pt-5 dark:border-zinc-800">
+        <x-button type="submit">{{ $buttonLabel }}</x-button>
+        <a href="{{ route('admin.homepage-sections.index') }}" class="text-[13px] font-medium text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50">Cancel</a>
+    </div>
+</form>

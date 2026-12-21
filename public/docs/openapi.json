@@ -1,0 +1,702 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Easy Tech Commerce API",
+    "version": "1.0.0",
+    "description": "Storefront, cart, checkout, order and payment API for the Easy Tech Laravel commerce application. All monetary amounts are ETB decimal strings with exactly two decimals. Clients never submit prices; checkout and quote endpoints re-read prices from the database."
+  },
+  "servers": [
+    {
+      "url": "https://{host}/api",
+      "variables": {
+        "host": {
+          "default": "localhost",
+          "description": "Production hostname, for example shop.example.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {"name": "Auth", "description": "Sanctum authentication"},
+    {"name": "Catalog", "description": "Products and categories"},
+    {"name": "Cart", "description": "Active cart management"},
+    {"name": "Checkout", "description": "Quotes and order creation"},
+    {"name": "Orders", "description": "Customer orders"},
+    {"name": "Payments", "description": "Payment confirmation and webhooks"},
+    {"name": "Docs", "description": "API documentation"}
+  ],
+  "security": [{"bearerAuth": []}],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a customer",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "password", "password_confirmation"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "email": {"type": "string", "format": "email"},
+                  "phone": {"type": ["string", "null"]},
+                  "password": {"type": "string", "format": "password", "minLength": 8},
+                  "password_confirmation": {"type": "string", "format": "password"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {"description": "Registered", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthResponse"}}}},
+          "422": {"$ref": "#/components/responses/ValidationError"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"}
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Log in and issue a Sanctum token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": {"type": "string", "format": "email"},
+                  "password": {"type": "string", "format": "password"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Logged in", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "422": {"$ref": "#/components/responses/ValidationError"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"}
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Revoke the current token",
+        "responses": {
+          "200": {"description": "Logged out", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Current authenticated user",
+        "responses": {
+          "200": {"description": "Current user", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/catalog/home": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "Storefront home payload",
+        "security": [],
+        "parameters": [{"$ref": "#/components/parameters/IfNoneMatch"}],
+        "responses": {
+          "200": {"description": "Home payload", "headers": {"ETag": {"$ref": "#/components/headers/ETag"}}, "content": {"application/json": {"schema": {"type": "object", "properties": {"products": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}, "categories": {"type": "array", "items": {"$ref": "#/components/schemas/Category"}}, "content": {"type": "object"}}, "required": ["products", "categories"]}}}},
+          "304": {"description": "Not modified"}
+        }
+      }
+    },
+    "/catalog/products": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "List products",
+        "security": [],
+        "parameters": [
+          {"name": "category", "in": "query", "schema": {"type": "string"}, "description": "Category slug"},
+          {"name": "search", "in": "query", "schema": {"type": "string"}},
+          {"name": "sort", "in": "query", "schema": {"type": "string", "enum": ["newest", "price_asc", "price_desc", "rating", "name"]}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1}},
+          {"name": "per_page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}},
+          {"$ref": "#/components/parameters/IfNoneMatch"}
+        ],
+        "responses": {
+          "200": {"description": "Paginated products", "headers": {"ETag": {"$ref": "#/components/headers/ETag"}}, "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}, "meta": {"$ref": "#/components/schemas/PaginationMeta"}}, "required": ["data"]}}}},
+          "304": {"description": "Not modified"}
+        }
+      }
+    },
+    "/catalog/categories": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "List active categories",
+        "security": [],
+        "responses": {
+          "200": {"description": "Categories", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Category"}}}, "required": ["data"]}}}}
+        }
+      }
+    },
+    "/catalog/products/{slug}": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "Product detail (Laravel route parameter product:slug)",
+        "security": [],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Product slug"}],
+        "responses": {
+          "200": {"description": "Product", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Product"}}}},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/cart": {
+      "get": {
+        "tags": ["Cart"],
+        "summary": "Current cart",
+        "description": "Requires a Sanctum token or an anonymous X-Cart-Token header.",
+        "parameters": [{"$ref": "#/components/parameters/CartToken"}],
+        "responses": {
+          "200": {"description": "Cart", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cart"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/cart/items": {
+      "post": {
+        "tags": ["Cart"],
+        "summary": "Add an item to the cart",
+        "parameters": [{"$ref": "#/components/parameters/CartToken"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["product_id", "quantity"],
+                "properties": {
+                  "product_id": {"type": "integer"},
+                  "product_variant_id": {"type": ["integer", "null"]},
+                  "quantity": {"type": "integer", "minimum": 1}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {"description": "Cart with the new item", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cart"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/cart/items/{item}": {
+      "parameters": [{"name": "item", "in": "path", "required": true, "schema": {"type": "integer"}, "description": "Cart item id"}],
+      "patch": {
+        "tags": ["Cart"],
+        "summary": "Update cart item quantity",
+        "parameters": [{"$ref": "#/components/parameters/CartToken"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["quantity"],
+                "properties": {"quantity": {"type": "integer", "minimum": 1}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Updated cart", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cart"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      },
+      "delete": {
+        "tags": ["Cart"],
+        "summary": "Remove a cart item",
+        "parameters": [{"$ref": "#/components/parameters/CartToken"}],
+        "responses": {
+          "200": {"description": "Updated cart", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cart"}}}},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/checkout/quote": {
+      "post": {
+        "tags": ["Checkout"],
+        "summary": "Recalculate a quote from server-side prices",
+        "description": "Client-supplied price, subtotal, total, discount and currency fields are ignored.",
+        "parameters": [{"$ref": "#/components/parameters/CartToken"}],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {"$ref": "#/components/schemas/AddressInput"},
+                  "coupon_code": {"type": ["string", "null"]},
+                  "shipping_method": {"type": "string"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Quote", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Quote"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/checkout/order": {
+      "post": {
+        "tags": ["Checkout"],
+        "summary": "Create an order from the active cart",
+        "description": "Reserves stock with a row lock (lockForUpdate) and rejects unavailable variants or insufficient stock. Idempotent by Idempotency-Key.",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}, {"$ref": "#/components/parameters/CartToken"}],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {"$ref": "#/components/schemas/AddressInput"},
+                  "shipping_method": {"type": "string"},
+                  "payment_method": {"type": "string"},
+                  "note": {"type": ["string", "null"]}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {"description": "Order created", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "List the current user's orders",
+        "parameters": [
+          {"name": "status", "in": "query", "schema": {"type": "string"}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "responses": {
+          "200": {"description": "Orders", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Order"}}, "meta": {"$ref": "#/components/schemas/PaginationMeta"}}, "required": ["data"]}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/orders/{order}": {
+      "parameters": [{"name": "order", "in": "path", "required": true, "schema": {"type": "integer"}, "description": "Order id"}],
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Order detail",
+        "responses": {
+          "200": {"description": "Order", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/orders/{order}/cancel": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Cancel a cancellable order",
+        "parameters": [{"name": "order", "in": "path", "required": true, "schema": {"type": "integer"}}, {"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {"reason": {"type": ["string", "null"]}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Cancelled order", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/payments/{order}/confirm": {
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Confirm payment for an order",
+        "description": "Idempotent by payment reference. Use `simulate_failure: true` with the sandbox gateway to test failures; a failed payment releases reserved stock and marks the order failed.",
+        "parameters": [{"name": "order", "in": "path", "required": true, "schema": {"type": "integer"}}, {"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["gateway"],
+                "properties": {
+                  "gateway": {"type": "string", "enum": ["sandbox", "telebirr", "cbebirr", "card"]},
+                  "reference": {"type": ["string", "null"]},
+                  "token": {"type": ["string", "null"]},
+                  "return_url": {"type": ["string", "null"]},
+                  "simulate_failure": {"type": "boolean", "default": false}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Payment result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Payment"}}}},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/webhooks/{gateway}": {
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Gateway payment webhook",
+        "description": "Gateway keys: sandbox, telebirr, cbebirr, card. Signature is HMAC-SHA256 of `<X-Payment-Timestamp>.<raw body>` using the gateway webhook secret, sent as `X-Payment-Signature: sha256=<hex>`. Events are deduplicated by payment reference.",
+        "security": [{"webhookSignature": []}],
+        "parameters": [
+          {"name": "gateway", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"$ref": "#/components/parameters/GatewayEventId"},
+          {"$ref": "#/components/parameters/GatewayTimestamp"},
+          {"$ref": "#/components/parameters/GatewaySignature"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["event", "reference", "order_id"],
+                "properties": {
+                  "event": {"type": "string", "examples": ["payment.succeeded", "payment.failed"]},
+                  "reference": {"type": "string"},
+                  "order_id": {"type": "integer"},
+                  "amount": {"$ref": "#/components/schemas/Money"},
+                  "status": {"type": "string"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "Event accepted (also returned for duplicates)"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/docs/openapi": {
+      "get": {
+        "tags": ["Docs"],
+        "summary": "This OpenAPI 3.1 document",
+        "security": [],
+        "responses": {
+          "200": {"description": "OpenAPI document", "content": {"application/json": {"schema": {"type": "object"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "Sanctum token"},
+      "webhookSignature": {"type": "apiKey", "in": "header", "name": "X-Payment-Signature", "description": "sha256=<hex HMAC-SHA256 of `<X-Payment-Timestamp>.<raw body>` with the gateway webhook secret>"}
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "UUID scoped to the route and account; replaying the same key and payload returns the original response.",
+        "schema": {"type": "string", "format": "uuid"}
+      },
+      "CartToken": {
+        "name": "X-Cart-Token",
+        "in": "header",
+        "required": false,
+        "description": "Anonymous cart token; the response also returns a guest_token and sets a cart_token cookie. Ignored when a Sanctum token is supplied.",
+        "schema": {"type": "string", "format": "uuid"}
+      },
+      "IfNoneMatch": {
+        "name": "If-None-Match",
+        "in": "header",
+        "required": false,
+        "schema": {"type": "string"}
+      },
+      "GatewayEventId": {
+        "name": "X-Gateway-Event-Id",
+        "in": "header",
+        "required": true,
+        "schema": {"type": "string"}
+      },
+      "GatewayTimestamp": {
+        "name": "X-Payment-Timestamp",
+        "in": "header",
+        "required": true,
+        "schema": {"type": "integer"},
+        "description": "Unix timestamp used in the signed payload; events older than five minutes are rejected."
+      },
+      "GatewaySignature": {
+        "name": "X-Payment-Signature",
+        "in": "header",
+        "required": true,
+        "schema": {"type": "string", "pattern": "^sha256=[0-9a-f]{64}$"}
+      }
+    },
+    "headers": {
+      "ETag": {"description": "Entity tag for catalog caching", "schema": {"type": "string"}}
+    },
+    "responses": {
+      "Unauthorized": {"description": "Unauthenticated", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "Forbidden": {"description": "Forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "NotFound": {"description": "Not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "Conflict": {"description": "Stock conflict or idempotency key reused", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "ValidationError": {"description": "Validation failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "TooManyRequests": {"description": "Rate limited", "headers": {"Retry-After": {"description": "Seconds until retry is allowed", "schema": {"type": "integer"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    },
+    "schemas": {
+      "Money": {
+        "type": "string",
+        "pattern": "^-?\\d+\\.\\d{2}$",
+        "description": "ETB amount as a decimal string with exactly two decimals.",
+        "examples": ["849.00"]
+      },
+      "Currency": {
+        "type": "string",
+        "pattern": "^ETB$",
+        "description": "ISO 4217 currency code; Easy Tech prices are in Ethiopian Birr."
+      },
+      "User": {
+        "type": "object",
+        "required": ["id", "name", "email"],
+        "properties": {
+          "id": {"type": "integer"},
+          "name": {"type": "string"},
+          "email": {"type": "string", "format": "email"},
+          "phone": {"type": ["string", "null"]},
+          "roles": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "required": ["token", "user"],
+        "properties": {
+          "token": {"type": "string", "description": "Sanctum plain-text token; shown only once."},
+          "token_type": {"type": "string", "examples": ["Bearer"]},
+          "user": {"$ref": "#/components/schemas/User"}
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": ["id", "name", "slug"],
+        "properties": {
+          "id": {"type": "integer"},
+          "name": {"type": "string"},
+          "slug": {"type": "string"},
+          "description": {"type": ["string", "null"]},
+          "image_url": {"type": ["string", "null"]},
+          "parent_id": {"type": ["integer", "null"]},
+          "is_active": {"type": "boolean"}
+        }
+      },
+      "ProductVariant": {
+        "type": "object",
+        "required": ["id", "name", "is_active"],
+        "properties": {
+          "id": {"type": "integer"},
+          "name": {"type": "string"},
+          "sku": {"type": ["string", "null"]},
+          "price": {"$ref": "#/components/schemas/Money"},
+          "compare_at_price": {"type": ["string", "null"], "pattern": "^-?\\d+\\.\\d{2}$"},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "available": {"type": "boolean"},
+          "is_active": {"type": "boolean"},
+          "attributes": {"type": "object"}
+        }
+      },
+      "Product": {
+        "type": "object",
+        "required": ["id", "name", "slug", "price", "currency", "is_active"],
+        "properties": {
+          "id": {"type": "integer"},
+          "name": {"type": "string"},
+          "slug": {"type": "string"},
+          "sku": {"type": ["string", "null"]},
+          "short_description": {"type": ["string", "null"]},
+          "description": {"type": ["string", "null"]},
+          "price": {"$ref": "#/components/schemas/Money"},
+          "compare_at_price": {"type": ["string", "null"], "pattern": "^-?\\d+\\.\\d{2}$"},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "is_active": {"type": "boolean"},
+          "is_featured": {"type": "boolean"},
+          "available": {"type": "boolean"},
+          "stock_quantity": {"type": "integer", "minimum": 0},
+          "rating_average": {"type": "string", "pattern": "^-?\\d+\\.\\d{2}$"},
+          "rating_count": {"type": "integer", "minimum": 0},
+          "badge": {"type": ["string", "null"]},
+          "image_url": {"type": ["string", "null"]},
+          "category": {"$ref": "#/components/schemas/Category"},
+          "variants": {"type": "array", "items": {"$ref": "#/components/schemas/ProductVariant"}}
+        }
+      },
+      "CartItem": {
+        "type": "object",
+        "required": ["id", "product_id", "quantity", "unit_price", "line_total", "currency"],
+        "properties": {
+          "id": {"type": "integer"},
+          "product_id": {"type": "integer"},
+          "product_variant_id": {"type": ["integer", "null"]},
+          "name": {"type": "string"},
+          "quantity": {"type": "integer", "minimum": 1},
+          "unit_price": {"$ref": "#/components/schemas/Money"},
+          "line_total": {"$ref": "#/components/schemas/Money"},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "available": {"type": "boolean"},
+          "product": {"$ref": "#/components/schemas/Product"}
+        }
+      },
+      "Cart": {
+        "type": "object",
+        "required": ["id", "currency", "items", "subtotal", "grand_total"],
+        "properties": {
+          "id": {"type": "integer"},
+          "status": {"type": "string", "examples": ["active"]},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/CartItem"}},
+          "subtotal": {"$ref": "#/components/schemas/Money"},
+          "discount_total": {"$ref": "#/components/schemas/Money"},
+          "tax_total": {"$ref": "#/components/schemas/Money"},
+          "shipping_total": {"$ref": "#/components/schemas/Money"},
+          "grand_total": {"$ref": "#/components/schemas/Money"}
+        }
+      },
+      "AddressInput": {
+        "type": "object",
+        "required": ["full_name", "phone", "line1", "city"],
+        "properties": {
+          "label": {"type": ["string", "null"]},
+          "full_name": {"type": "string"},
+          "phone": {"type": "string"},
+          "line1": {"type": "string"},
+          "line2": {"type": ["string", "null"]},
+          "city": {"type": "string"},
+          "state": {"type": ["string", "null"]},
+          "postal_code": {"type": ["string", "null"]},
+          "country_code": {"type": "string", "pattern": "^[A-Z]{2}$", "default": "ET"}
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "required": ["currency", "subtotal", "grand_total", "lines"],
+        "properties": {
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "lines": {"type": "array", "items": {"$ref": "#/components/schemas/CartItem"}},
+          "subtotal": {"$ref": "#/components/schemas/Money"},
+          "discount_total": {"$ref": "#/components/schemas/Money"},
+          "tax_total": {"$ref": "#/components/schemas/Money"},
+          "shipping_total": {"$ref": "#/components/schemas/Money"},
+          "grand_total": {"$ref": "#/components/schemas/Money"}
+        }
+      },
+      "OrderItem": {
+        "type": "object",
+        "required": ["id", "product_id", "quantity", "unit_price", "line_total"],
+        "properties": {
+          "id": {"type": "integer"},
+          "product_id": {"type": "integer"},
+          "product_variant_id": {"type": ["integer", "null"]},
+          "name": {"type": "string"},
+          "quantity": {"type": "integer", "minimum": 1},
+          "unit_price": {"$ref": "#/components/schemas/Money"},
+          "line_total": {"$ref": "#/components/schemas/Money"}
+        }
+      },
+      "Order": {
+        "type": "object",
+        "required": ["id", "status", "currency", "subtotal", "grand_total", "items"],
+        "properties": {
+          "id": {"type": "integer"},
+          "order_number": {"type": "string"},
+          "user_id": {"type": ["integer", "null"]},
+          "status": {"type": "string", "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled", "failed"]},
+          "payment_status": {"type": "string", "enum": ["pending", "paid", "failed", "refunded"]},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/OrderItem"}},
+          "subtotal": {"$ref": "#/components/schemas/Money"},
+          "discount_total": {"$ref": "#/components/schemas/Money"},
+          "tax_total": {"$ref": "#/components/schemas/Money"},
+          "shipping_total": {"$ref": "#/components/schemas/Money"},
+          "grand_total": {"$ref": "#/components/schemas/Money"},
+          "payment": {"$ref": "#/components/schemas/Payment"},
+          "created_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "required": ["id", "order_id", "gateway", "status", "amount", "currency"],
+        "properties": {
+          "id": {"type": "integer"},
+          "order_id": {"type": "integer"},
+          "gateway": {"type": "string", "examples": ["telebirr", "cbe_birr", "card"]},
+          "reference": {"type": ["string", "null"]},
+          "status": {"type": "string", "enum": ["pending", "succeeded", "failed", "refunded"]},
+          "amount": {"$ref": "#/components/schemas/Money"},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "transactions": {"type": "array", "items": {"$ref": "#/components/schemas/PaymentTransaction"}}
+        }
+      },
+      "PaymentTransaction": {
+        "type": "object",
+        "required": ["id", "payment_id", "type", "amount"],
+        "properties": {
+          "id": {"type": "integer"},
+          "payment_id": {"type": "integer"},
+          "type": {"type": "string", "examples": ["authorize", "capture", "refund", "failed"]},
+          "gateway_reference": {"type": ["string", "null"]},
+          "amount": {"$ref": "#/components/schemas/Money"},
+          "currency": {"$ref": "#/components/schemas/Currency"},
+          "payload": {"type": "object"}
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {"type": "string"},
+          "error_code": {"type": ["string", "null"], "examples": ["VARIANT_UNAVAILABLE", "INSUFFICIENT_STOCK", "IDEMPOTENCY_CONFLICT"]},
+          "errors": {
+            "type": ["object", "null"],
+            "additionalProperties": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "current_page": {"type": "integer", "minimum": 1},
+          "last_page": {"type": "integer", "minimum": 1},
+          "per_page": {"type": "integer", "minimum": 1},
+          "total": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
+  }
+}

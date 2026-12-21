@@ -2,19 +2,83 @@
 
 namespace App\Models\Storefront;
 
+use App\Models\Category;
+use App\Models\Product;
+use Illuminate\Support\Facades\Schema;
+
 class HomeModel
 {
     public function home(): array
     {
+        if (!Schema::hasTable('products') || !Schema::hasTable('categories')) {
+            return $this->baseline();
+        }
+
+        $productsQuery = Product::query()->where('is_active', 1);
+        if (Schema::hasColumn('products', 'category_id') && Schema::hasTable('categories')) {
+            $productsQuery->with('category');
+        }
+        $products = $productsQuery->orderBy('id')->get();
+
+        if ($products->isEmpty()) {
+            return $this->baseline();
+        }
+
+        $categories = Category::query()->when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', 1))
+            ->when(Schema::hasColumn('categories', 'sort_order'), fn ($q) => $q->orderBy('sort_order'))
+            ->pluck('name')->all();
+        $categories = array_values(array_filter(array_unique(array_merge(['All'], $categories)), fn ($c) => $c !== '' && $c !== 'All' || $c === 'All'));
+        $categories = array_values(array_unique($categories));
+
+        $mapped = $products->map(function ($p) {
+            $img = $this->imageId((string) data_get($p, 'primary_image_url', ''));
+            $meta = data_get($p, 'meta');
+            if (is_string($meta)) { $decoded = json_decode($meta, true); $meta = is_array($decoded) ? $decoded : []; }
+            $pid = is_array($meta) && isset($meta['home_id']) ? (int) $meta['home_id'] : (int) data_get($p, 'id');
+            $price = data_get($p, 'price', 0);
+            $old = data_get($p, 'compare_at_price');
+            return [
+                'id' => $pid,
+                'name' => (string) data_get($p, 'name', ''),
+                'cat' => (string) (data_get($p, 'category.name') ?: 'Uncategorized'),
+                'price' => (string) ((int) round((float) $price)),
+                'old' => $old !== null ? (string) ((int) round((float) $old)) : '',
+                'rating' => (string) data_get($p, 'rating_average', '0'),
+                'reviews' => (int) data_get($p, 'rating_count', 0),
+                'badge' => (string) (data_get($p, 'badge') ?: ''),
+                'stock' => (bool) data_get($p, 'is_in_stock', false),
+                'img' => $img,
+                'desc' => (string) (data_get($p, 'short_description') ?: data_get($p, 'description') ?: ''),
+            ];
+        })->values()->all();
+
         return [
-            'products' => $this->products(),
+            'products' => $mapped,
             'fleet' => $this->fleet(),
-            'categories' => $this->categories(),
+            'categories' => $categories ?: ['All'],
             'content' => $this->content(),
         ];
     }
 
-    private function products(): array
+    public function baseline(): array
+    {
+        return [
+            'products' => $this->baselineProducts(),
+            'fleet' => $this->fleet(),
+            'categories' => $this->baselineCategories(),
+            'content' => $this->content(),
+        ];
+    }
+
+    private function imageId(string $url): string
+    {
+        if (preg_match('#unsplash\.com/(photo-[^?]+)#', $url, $m)) {
+            return $m[1];
+        }
+        return 'photo-1496181133206-80ce9b88a853';
+    }
+
+    private function baselineProducts(): array
     {
         return [
             ['id' => 1, 'name' => 'Aero 14 Ultrabook', 'cat' => 'Laptops', 'price' => '849', 'old' => '999', 'rating' => '4.8', 'reviews' => 64, 'badge' => 'New', 'stock' => true, 'img' => 'photo-1496181133206-80ce9b88a853', 'desc' => 'A light 14-inch laptop with a sharp display and a battery that lasts the whole workday.'],
@@ -38,6 +102,11 @@ class HomeModel
         ];
     }
 
+    private function baselineCategories(): array
+    {
+        return ['All', 'Laptops', 'Accessories', 'Monitors', 'Gaming', 'Audio', 'Streaming', 'Storage', 'Networking'];
+    }
+
     private function fleet(): array
     {
         return [
@@ -45,11 +114,6 @@ class HomeModel
             ['pid' => 2, 'k' => 'Play', 'h' => 'Fast enough<br>to win.', 'p' => 'A high refresh screen and serious graphics for the games you love.', 'hue' => '#e11d48', 'img' => 'photo-1593305841991-05c297ba4575', 'cols' => [['Black', '#1a1a1d'], ['Crimson', '#b01234'], ['Arctic', '#e8eaee']]],
             ['pid' => 3, 'k' => 'Create', 'h' => 'Made for<br>your best work.', 'p' => 'Colour-true screens and power for editing, design and music.', 'hue' => '#8b5cf6', 'img' => 'photo-1517336714731-489689fd1ca8', 'cols' => [['Graphite', '#3a3a40'], ['Violet', '#6d4bd8'], ['Sand', '#d9cdb6']]],
         ];
-    }
-
-    private function categories(): array
-    {
-        return ['All', 'Laptops', 'Accessories', 'Monitors', 'Gaming', 'Audio', 'Streaming', 'Storage', 'Networking'];
     }
 
     private function content(): array
