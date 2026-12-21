@@ -18,9 +18,7 @@ class SendOrderConfirmation implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public function __construct(public readonly Order $order)
-    {
-    }
+    public function __construct(public readonly Order $order) {}
 
     public function handle(OrderService $orders): void
     {

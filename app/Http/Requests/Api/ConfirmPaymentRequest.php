@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Http\Requests\Concerns\RejectsUnknownFields;
 use App\Services\Payments\PaymentGatewayManager;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class ConfirmPaymentRequest extends FormRequest
 {
+    use RejectsUnknownFields;
+
     public function authorize(): bool
     {
         return true;

@@ -12,13 +12,13 @@ class AuthTest extends TestCase
     use CreatesCommerceData;
     use RefreshDatabase;
 
-    public function testRegistrationLoginAndProfileWorkWithSanctum(): void
+    public function test_registration_login_and_profile_work_with_sanctum(): void
     {
         $register = $this->postJson('/api/auth/register', [
             'name' => 'New Buyer',
             'email' => 'new-buyer@example.test',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'StrongPass123',
+            'password_confirmation' => 'StrongPass123',
         ]);
 
         $register->assertStatus(201)->assertJsonStructure(['token', 'user' => ['id', 'email']]);
@@ -27,7 +27,7 @@ class AuthTest extends TestCase
 
         $login = $this->postJson('/api/auth/login', [
             'email' => 'new-buyer@example.test',
-            'password' => 'password123',
+            'password' => 'StrongPass123',
         ]);
 
         $login->assertOk()->assertJsonStructure(['token', 'user' => ['id', 'email']]);
@@ -38,12 +38,12 @@ class AuthTest extends TestCase
             ->assertJsonPath('user.email', 'new-buyer@example.test');
     }
 
-    public function testProfileRequiresAuthentication(): void
+    public function test_profile_requires_authentication(): void
     {
         $this->getJson('/api/auth/me')->assertUnauthorized();
     }
 
-    public function testLogoutRevokesTheCurrentToken(): void
+    public function test_logout_revokes_the_current_token(): void
     {
         $user = $this->customer();
         $token = $user->createToken('test-device')->plainTextToken;
@@ -53,7 +53,7 @@ class AuthTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
-    public function testInvalidCredentialsAreRejected(): void
+    public function test_invalid_credentials_are_rejected(): void
     {
         $user = $this->customer(['email' => 'known@example.test']);
 

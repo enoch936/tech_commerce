@@ -5,15 +5,15 @@
 
     <div class="copy" id="copy1"><div>
       <div class="chips">@foreach($hero['chips'] as $chip)<span>{{ $chip }}</span>@endforeach</div>
-      <h1>{!! $hero['title'] !!}</h1>
+      <h1>{!! \App\Support\HtmlSanitizer::cleanInline($hero['title']) !!}</h1>
       <p>{{ $hero['copy'] }}</p>
     </div></div>
 
     <div class="copy" id="copy2" style="opacity:0"><div>
-      <h2>{!! $hero['secondTitle'] !!}</h2><p>{{ $hero['secondCopy'] }}</p>
+      <h2>{!! \App\Support\HtmlSanitizer::cleanInline($hero['secondTitle']) !!}</h2><p>{{ $hero['secondCopy'] }}</p>
     </div></div>
     <div class="copy" id="copy3" style="opacity:0"><div>
-      <h2>{!! $hero['thirdTitle'] !!}</h2><p>{{ $hero['thirdCopy'] }}</p>
+      <h2>{!! \App\Support\HtmlSanitizer::cleanInline($hero['thirdTitle']) !!}</h2><p>{{ $hero['thirdCopy'] }}</p>
     </div></div>
 
     <div class="rig" id="rig">

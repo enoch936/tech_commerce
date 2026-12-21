@@ -10,12 +10,12 @@ class HomeModel
 {
     public function home(): array
     {
-        if (!Schema::hasTable('products') || !Schema::hasTable('categories')) {
+        if (! Schema::hasTable('products') || ! Schema::hasTable('categories')) {
             return $this->baseline();
         }
 
         $productsQuery = Product::query()->where('is_active', 1);
-        if (Schema::hasColumn('products', 'category_id') && Schema::hasTable('categories')) {
+        if (Schema::hasColumn('products', 'category_id')) {
             $productsQuery->with('category');
         }
         $products = $productsQuery->orderBy('id')->get();
@@ -30,31 +30,52 @@ class HomeModel
         $categories = array_values(array_filter(array_unique(array_merge(['All'], $categories)), fn ($c) => $c !== '' && $c !== 'All' || $c === 'All'));
         $categories = array_values(array_unique($categories));
 
-        $mapped = $products->map(function ($p) {
-            $img = $this->imageId((string) data_get($p, 'primary_image_url', ''));
+        $homeIdMap = [];
+        $mapped = $products->map(function ($p) use (&$homeIdMap) {
+            $rawUrl = (string) data_get($p, 'primary_image_url', '');
+            $img = $this->imageId($rawUrl);
             $meta = data_get($p, 'meta');
-            if (is_string($meta)) { $decoded = json_decode($meta, true); $meta = is_array($decoded) ? $decoded : []; }
-            $pid = is_array($meta) && isset($meta['home_id']) ? (int) $meta['home_id'] : (int) data_get($p, 'id');
+            if (is_string($meta)) {
+                $decoded = json_decode($meta, true);
+                $meta = is_array($decoded) ? $decoded : [];
+            }
+            $realId = (int) data_get($p, 'id');
+            if (is_array($meta) && isset($meta['home_id'])) {
+                $homeIdMap[(int) $meta['home_id']] = $realId;
+            }
             $price = data_get($p, 'price', 0);
             $old = data_get($p, 'compare_at_price');
+            $safeImage = (str_starts_with($rawUrl, 'https://') || str_starts_with($rawUrl, 'http://') || str_starts_with($rawUrl, '/'))
+                ? $rawUrl
+                : "https://images.unsplash.com/{$img}?auto=format&fit=crop&w=900&q=80";
+
             return [
-                'id' => $pid,
+                'id' => $realId,
+                'slug' => (string) data_get($p, 'slug', ''),
                 'name' => (string) data_get($p, 'name', ''),
                 'cat' => (string) (data_get($p, 'category.name') ?: 'Uncategorized'),
-                'price' => (string) ((int) round((float) $price)),
-                'old' => $old !== null ? (string) ((int) round((float) $old)) : '',
-                'rating' => (string) data_get($p, 'rating_average', '0'),
+                'price' => (float) $price,
+                'old' => $old !== null ? (float) $old : null,
+                'rating' => (float) data_get($p, 'rating_average', 0),
                 'reviews' => (int) data_get($p, 'rating_count', 0),
                 'badge' => (string) (data_get($p, 'badge') ?: ''),
                 'stock' => (bool) data_get($p, 'is_in_stock', false),
                 'img' => $img,
+                'image_url' => $safeImage,
                 'desc' => (string) (data_get($p, 'short_description') ?: data_get($p, 'description') ?: ''),
             ];
         })->values()->all();
 
+        $fleet = array_map(function (array $item) use ($homeIdMap, $mapped): array {
+            $homePid = (int) ($item['pid'] ?? 0);
+            $realId = $homeIdMap[$homePid] ?? ($mapped[0]['id'] ?? $homePid);
+
+            return array_merge($item, ['pid' => $realId]);
+        }, $this->fleet());
+
         return [
             'products' => $mapped,
-            'fleet' => $this->fleet(),
+            'fleet' => $fleet,
             'categories' => $categories ?: ['All'],
             'content' => $this->content(),
         ];
@@ -75,6 +96,7 @@ class HomeModel
         if (preg_match('#unsplash\.com/(photo-[^?]+)#', $url, $m)) {
             return $m[1];
         }
+
         return 'photo-1496181133206-80ce9b88a853';
     }
 

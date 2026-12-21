@@ -8,11 +8,9 @@ abstract class AdminPolicy
 {
     protected function allows(User $user, array $roles): bool
     {
-        if (method_exists($user, 'hasRole')) {
-            foreach ($roles as $role) {
-                if ($user->hasRole($role)) {
-                    return true;
-                }
+        foreach ($roles as $role) {
+            if ($user->hasRole($role)) {
+                return true;
             }
         }
 
@@ -30,13 +28,11 @@ abstract class AdminPolicy
             }
         }
 
-        if (method_exists($user, 'roles')) {
-            foreach ($user->roles as $item) {
-                $slug = is_object($item) ? ($item->slug ?? $item->name ?? null) : $item;
+        foreach ($user->roles as $item) {
+            $slug = $item->slug ?? $item->name ?? null;
 
-                if (is_string($slug) && in_array(strtolower($slug), $roles, true)) {
-                    return true;
-                }
+            if (is_string($slug) && in_array(strtolower($slug), $roles, true)) {
+                return true;
             }
         }
 

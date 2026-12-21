@@ -17,7 +17,7 @@ class EnsureRole
         }
 
         foreach ($roles as $role) {
-            if (method_exists($user, 'hasRole') && $user->hasRole($role)) {
+            if ($user->hasRole($role)) {
                 return $next($request);
             }
 
@@ -26,12 +26,10 @@ class EnsureRole
                 return $next($request);
             }
 
-            if (method_exists($user, 'roles')) {
-                foreach ($user->roles as $item) {
-                    $slug = is_object($item) ? ($item->slug ?? $item->name ?? null) : $item;
-                    if (is_string($slug) && strtolower($slug) === strtolower($role)) {
-                        return $next($request);
-                    }
+            foreach ($user->roles as $item) {
+                $slug = $item->slug ?? $item->name ?? null;
+                if (is_string($slug) && strtolower($slug) === strtolower($role)) {
+                    return $next($request);
                 }
             }
         }

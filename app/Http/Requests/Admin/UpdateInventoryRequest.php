@@ -14,13 +14,9 @@ class UpdateInventoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'quantities' => ['required', 'array'],
-            'quantities.*' => ['numeric', 'min:0'],
-            'reserved' => ['nullable', 'array'],
-            'reserved.*' => ['numeric', 'min:0'],
-            'product_id' => ['nullable', 'integer'],
-            'quantity' => ['nullable', 'numeric', 'min:0'],
-            'low_stock_threshold' => ['nullable', 'numeric', 'min:0'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'reason' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

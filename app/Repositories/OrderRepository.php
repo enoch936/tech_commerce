@@ -5,11 +5,12 @@ namespace App\Repositories;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class OrderRepository
 {
+    /** @return LengthAwarePaginator<int, Order> */
     public function forUser(int $userId, int $perPage = 10): LengthAwarePaginator
     {
         return Order::query()->where('user_id', $userId)->latest()->paginate(min(max($perPage, 1), 100));

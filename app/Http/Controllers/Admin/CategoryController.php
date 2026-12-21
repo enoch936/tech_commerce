@@ -6,26 +6,24 @@ use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\SecureUploadService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class CategoryController extends AdminController
 {
-    private const FIELDS = ['name', 'slug', 'description', 'parent_id'];
-    private const BOOLEANS = ['is_active'];
-
     public function index(Request $request)
     {
         $this->authorize('viewAny', Product::class);
 
-        $query = Category::query();
-
-        if ($request->filled('q')) {
-            $query->where('name', 'like', '%'.$request->string('q')->toString().'%');
-        }
-
-        $categories = $query
-            ->when($this->hasColumn('categories', 'created_at'), fn ($query) => $query->latest())
-            ->paginate(15)
+        $categories = Category::query()
+            ->with(['parent'])
+            ->withCount(['products', 'children'])
+            ->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%'.$request->string('q')->toString().'%'))
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->paginate(25)
             ->withQueryString();
 
         return view('admin.categories.index', compact('categories'));
@@ -36,46 +34,87 @@ class CategoryController extends AdminController
         $this->authorize('create', Product::class);
 
         return view('admin.categories.create', [
-            'category' => new Category(),
-            'parents' => Category::orderBy('name')->get(['id', 'name']),
+            'category' => new Category(['is_active' => true, 'sort_order' => 0]),
+            'parents' => Category::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
-    public function store(StoreCategoryRequest $request)
+    public function store(StoreCategoryRequest $request, SecureUploadService $uploads): RedirectResponse
     {
         $this->authorize('create', Product::class);
+        $data = $request->validated();
 
-        Category::create($this->attributes($request, 'categories', self::FIELDS, self::BOOLEANS));
+        $imagePath = $data['image_path'] ?? null;
+        if ($request->hasFile('image')) {
+            $imagePath = $uploads->storeImage($request->file('image'), 'uploads/categories')['url'];
+        }
+
+        $category = Category::query()->create([
+            'parent_id' => ! empty($data['parent_id']) ? (int) $data['parent_id'] : null,
+            'name' => trim($data['name']),
+            'slug' => Str::slug($data['slug']),
+            'description' => $data['description'] ?? null,
+            'image_path' => $imagePath,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('category_created', $category, null, ['name' => $category->name]);
 
         return redirect()->route('admin.categories.index')->with('success', 'Category created successfully.');
     }
 
     public function edit(mixed $category)
     {
+        /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('update', new Product());
+        $this->authorize('update', new Product);
 
         return view('admin.categories.edit', [
             'category' => $category,
-            'parents' => Category::orderBy('name')->whereKeyNot($category->getKey())->get(['id', 'name']),
+            'parents' => Category::query()->orderBy('name')->whereKeyNot($category->getKey())->get(['id', 'name']),
         ]);
     }
 
-    public function update(UpdateCategoryRequest $request, mixed $category)
+    public function update(UpdateCategoryRequest $request, mixed $category, SecureUploadService $uploads): RedirectResponse
     {
+        /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('update', new Product());
+        $this->authorize('update', new Product);
+        $data = $request->validated();
 
-        $category->update($this->attributes($request, 'categories', self::FIELDS, self::BOOLEANS));
+        $imagePath = $data['image_path'] ?? $category->image_path;
+        if ($request->hasFile('image')) {
+            $imagePath = $uploads->storeImage($request->file('image'), 'uploads/categories')['url'];
+        }
+
+        $category->update([
+            'parent_id' => ! empty($data['parent_id']) ? (int) $data['parent_id'] : null,
+            'name' => trim($data['name']),
+            'slug' => Str::slug($data['slug']),
+            'description' => $data['description'] ?? null,
+            'image_path' => $imagePath,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('category_updated', $category, null, ['name' => $category->name]);
 
         return redirect()->route('admin.categories.index')->with('success', 'Category updated successfully.');
     }
 
-    public function destroy(mixed $category)
+    public function destroy(mixed $category): RedirectResponse
     {
+        /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('delete', new Product());
+        $this->authorize('delete', new Product);
 
+        if ($category->products()->exists() || $category->children()->exists()) {
+            return redirect()->route('admin.categories.index')
+                ->with('error', 'Cannot delete a category that still has products or child categories.');
+        }
+
+        $this->audit('category_deleted', $category, ['name' => $category->name], null);
         $category->delete();
 
         return redirect()->route('admin.categories.index')->with('success', 'Category deleted successfully.');

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
+use Symfony\Component\HttpFoundation\Response;
+
+class SecurityHeaders
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (app()->isProduction() && ! $request->isSecure()) {
+            return redirect()->secure($request->getRequestUri(), 301);
+        }
+
+        $nonce = base64_encode(random_bytes(16));
+        $request->attributes->set('csp_nonce', $nonce);
+        View::share('cspNonce', $nonce);
+
+        /** @var Response $response */
+        $response = $next($request);
+
+        $headers = $response->headers;
+        $headers->set('X-Content-Type-Options', 'nosniff');
+        $headers->set('X-Frame-Options', 'DENY');
+        $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+
+        if ($request->isSecure() || app()->isProduction()) {
+            $headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
+        $isAdmin = $request->is('admin') || $request->is('admin/*');
+        $headers->set('Content-Security-Policy', $this->csp($nonce, $isAdmin));
+
+        return $response;
+    }
+
+    private function csp(string $nonce, bool $isAdmin): string
+    {
+        if ($isAdmin) {
+            // Admin temporarily allows Tailwind CDN + Alpine until Package E2 bundles assets locally via Vite.
+            return implode('; ', [
+                "default-src 'self'",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net",
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+                "font-src 'self' https://fonts.gstatic.com data:",
+                "img-src 'self' https: data: blob:",
+                "connect-src 'self'",
+                "frame-ancestors 'none'",
+                "object-src 'none'",
+                "base-uri 'self'",
+                "form-action 'self'",
+            ]);
+        }
+
+        return implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'nonce-{$nonce}' https://cdn.jsdelivr.net",
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "font-src 'self' https://fonts.gstatic.com data:",
+            "img-src 'self' https://images.unsplash.com https: data:",
+            "connect-src 'self'",
+            "frame-ancestors 'none'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+        ]);
+    }
+}

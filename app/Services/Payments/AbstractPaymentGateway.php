@@ -3,17 +3,27 @@
 namespace App\Services\Payments;
 
 use App\Exceptions\PaymentGatewayException;
+use App\Exceptions\PaymentGatewayNotConfiguredException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 abstract class AbstractPaymentGateway implements PaymentGateway
 {
+    public const WEBHOOK_TOLERANCE_SECONDS = 300;
+
+    protected function requireConfigured(string $message): void
+    {
+        if (! $this->isConfigured()) {
+            throw new PaymentGatewayNotConfiguredException($message);
+        }
+    }
+
     protected function signedPayload(Request $request, string $key): array
     {
-        $secret = $this->secret($key);
+        $secret = $this->webhookSecret($key);
 
         if ($secret === '') {
-            throw new PaymentGatewayException('Webhook secret is not configured.');
+            throw new PaymentGatewayNotConfiguredException("Webhook secret for [{$key}] is not configured.");
         }
 
         $signature = $this->signature($request, $key);
@@ -22,7 +32,9 @@ abstract class AbstractPaymentGateway implements PaymentGateway
             throw new PaymentGatewayException('Webhook signature is missing.');
         }
 
-        $timestamp = (string) ($request->header('X-Payment-Timestamp') ?? '');
+        $timestamp = $this->timestamp($request, $key);
+        $this->assertFreshTimestamp($timestamp);
+
         $body = $request->getContent();
         $expected = hash_hmac('sha256', $timestamp.'.'.$body, $secret);
 
@@ -32,17 +44,32 @@ abstract class AbstractPaymentGateway implements PaymentGateway
 
         $data = json_decode($body, true);
 
-        return is_array($data) ? $data : $request->all();
+        if (! is_array($data)) {
+            throw new PaymentGatewayException('Webhook payload must be valid JSON.');
+        }
+
+        return $data;
+    }
+
+    protected function assertFreshTimestamp(string $timestamp): void
+    {
+        if ($timestamp === '' || ! ctype_digit($timestamp)) {
+            throw new PaymentGatewayException('Webhook timestamp is missing or invalid.');
+        }
+
+        if (abs(time() - (int) $timestamp) > self::WEBHOOK_TOLERANCE_SECONDS) {
+            throw new PaymentGatewayException('Webhook timestamp is outside the allowed window.');
+        }
     }
 
     protected function webhookData(array $payload): array
     {
         return [
-            'reference' => (string) data_get($payload, 'reference', ''),
+            'reference' => (string) (data_get($payload, 'reference') ?: data_get($payload, 'tx_ref') ?: ''),
             'order_id' => data_get($payload, 'order_id'),
             'status' => (string) (data_get($payload, 'status') ?: data_get($payload, 'result', '')),
             'amount' => (float) data_get($payload, 'amount', 0),
-            'currency' => (string) (data_get($payload, 'currency') ?: 'ETB'),
+            'currency' => strtoupper((string) (data_get($payload, 'currency') ?: 'ETB')),
             'event' => data_get($payload, 'event'),
         ];
     }
@@ -52,13 +79,55 @@ abstract class AbstractPaymentGateway implements PaymentGateway
         return strtoupper($prefix).'-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(6)));
     }
 
-    private function secret(string $key): string
+    protected function webhookSecret(string $key): string
     {
         $secret = config("services.payments.gateways.{$key}.webhook_secret")
-            ?? env(strtoupper($key).'_WEBHOOK_SECRET')
-            ?? env('PAYMENT_WEBHOOK_SECRET', '');
+            ?? config('services.payments.webhook_secret', '');
 
-        return is_string($secret) ? $secret : '';
+        return is_string($secret) ? trim($secret) : '';
+    }
+
+    protected function safeRedirectUrl(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $trimmed = trim($url);
+        if ($trimmed === '' || ! filter_var($trimmed, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+
+        $scheme = strtolower((string) parse_url($trimmed, PHP_URL_SCHEME));
+
+        if ($scheme === 'https') {
+            return $trimmed;
+        }
+
+        if (! app()->isProduction() && $scheme === 'http') {
+            return $trimmed;
+        }
+
+        return null;
+    }
+
+    private function timestamp(Request $request, string $key): string
+    {
+        $headers = [
+            'X-Payment-Timestamp',
+            'X-Gateway-Timestamp',
+            'X-Timestamp',
+            'X-'.Str::studly($key).'-Timestamp',
+        ];
+
+        foreach ($headers as $header) {
+            $value = $request->header($header);
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return '';
     }
 
     private function signature(Request $request, string $key): string
@@ -66,6 +135,7 @@ abstract class AbstractPaymentGateway implements PaymentGateway
         $headers = [
             'X-Payment-Signature',
             'X-Signature',
+            'X-Gateway-Signature',
             'X-'.Str::studly($key).'-Signature',
             'X-'.strtoupper($key).'-SIGNATURE',
         ];
@@ -73,8 +143,10 @@ abstract class AbstractPaymentGateway implements PaymentGateway
         foreach ($headers as $header) {
             $value = $request->header($header);
 
-            if (is_string($value) && $value !== '') {
-                return str_starts_with($value, 'sha256=') ? substr($value, 7) : $value;
+            if (is_string($value) && trim($value) !== '') {
+                $trimmed = trim($value);
+
+                return str_starts_with($trimmed, 'sha256=') ? substr($trimmed, 7) : $trimmed;
             }
         }
 

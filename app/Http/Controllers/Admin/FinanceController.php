@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Refund;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class FinanceController extends AdminController
+{
+    public function index(Request $request)
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        $status = $request->string('status')->toString();
+        $transactions = Payment::query()
+            ->with('order')
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->latest()
+            ->paginate(20)
+            ->withQueryString();
+
+        $refunds = Refund::query()->with(['order', 'payment'])->latest()->limit(20)->get();
+
+        $paidOrders = Order::query()->whereIn('status', ['paid', 'processing', 'shipped', 'delivered', 'refunded']);
+        $grossSales = (float) (clone $paidOrders)->sum('subtotal');
+        $discounts = (float) (clone $paidOrders)->sum('discount_total');
+        $shipping = (float) (clone $paidOrders)->sum('shipping_total');
+        $tax = (float) (clone $paidOrders)->sum('tax_total');
+        $refundTotal = (float) Refund::query()->sum('amount');
+        $netRevenue = max(0.0, ($grossSales - $discounts + $shipping + $tax) - $refundTotal);
+
+        return view('admin.finance.index', compact(
+            'transactions',
+            'refunds',
+            'status',
+            'grossSales',
+            'discounts',
+            'shipping',
+            'tax',
+            'refundTotal',
+            'netRevenue',
+        ));
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        $payments = Payment::query()->with('order')->latest()->get();
+
+        return response()->streamDownload(function () use ($payments): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Payment #', 'Order #', 'Gateway', 'Reference', 'Status', 'Amount', 'Currency', 'Paid At']);
+            foreach ($payments as $p) {
+                fputcsv($out, [
+                    $p->payment_number,
+                    $p->order?->order_number,
+                    $p->payment_gateway,
+                    $p->gateway_reference,
+                    $p->status,
+                    $p->amount,
+                    $p->currency,
+                    optional($p->paid_at ?? $p->created_at)->toIso8601String(),
+                ]);
+            }
+            fclose($out);
+        }, 'finance-transactions-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+    }
+}

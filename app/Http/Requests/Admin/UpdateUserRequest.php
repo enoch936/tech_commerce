@@ -14,13 +14,17 @@ class UpdateUserRequest extends FormRequest
 
     public function rules(): array
     {
+        $userParam = $this->route('user');
+        $ignoreId = is_object($userParam) ? $userParam->getKey() : $userParam;
+
         return [
-            'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('user'))],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($ignoreId)],
             'phone' => ['nullable', 'string', 'max:50'],
             'is_active' => ['nullable', 'boolean'],
             'roles' => ['nullable', 'array'],
-            'roles.*' => ['integer'],
+            'roles.*' => ['integer', 'exists:roles,id'],
+            'confirm_role_change' => ['nullable', 'boolean'],
         ];
     }
 }

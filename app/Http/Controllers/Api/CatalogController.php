@@ -28,6 +28,10 @@ class CatalogController extends ApiController
             'search',
             'sort',
             'featured',
+            'in_stock',
+            'min_price',
+            'max_price',
+            'min_rating',
             'per_page',
         ])));
     }

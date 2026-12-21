@@ -13,7 +13,5 @@ class OrderPlaced
     use InteractsWithSockets;
     use SerializesModels;
 
-    public function __construct(public readonly Order $order)
-    {
-    }
+    public function __construct(public readonly Order $order) {}
 }

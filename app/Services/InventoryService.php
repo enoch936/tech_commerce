@@ -8,15 +8,13 @@ use App\Repositories\InventoryRepository;
 
 class InventoryService
 {
-    public function __construct(private readonly InventoryRepository $inventory)
-    {
-    }
+    public function __construct(private readonly InventoryRepository $inventory) {}
 
     public function available(int $productId, ?int $variantId = null): int
     {
         $inventory = $variantId !== null
-            ? $this->inventory->findForVariant($variantId)
-            : $this->inventory->findForProduct($productId);
+            ? $this->inventory->forVariant($variantId)
+            : $this->inventory->forProduct($productId);
 
         if ($inventory) {
             return max(0, (int) data_get($inventory, 'quantity', 0));

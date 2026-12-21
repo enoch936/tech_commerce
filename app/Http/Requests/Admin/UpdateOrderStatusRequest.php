@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\OrderStatus;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateOrderStatusRequest extends FormRequest
 {
@@ -14,10 +16,8 @@ class UpdateOrderStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'string', 'max:50'],
-            'payment_status' => ['nullable', 'string', 'max:50'],
-            'fulfillment_status' => ['nullable', 'string', 'max:50'],
-            'notes' => ['nullable', 'string'],
+            'status' => ['required', 'string', Rule::in(OrderStatus::values())],
+            'note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

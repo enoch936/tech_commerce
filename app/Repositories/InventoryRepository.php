@@ -34,7 +34,7 @@ class InventoryRepository
         $inventory = $variantId !== null ? $this->forVariant($variantId) : $this->forProduct($productId);
 
         if ($inventory) {
-            return max(0, (int) data_get($inventory, 'quantity', 0) - (int) data_get($inventory, 'reserved', 0));
+            return max(0, (int) data_get($inventory, 'quantity', 0));
         }
 
         if ($variantId !== null) {

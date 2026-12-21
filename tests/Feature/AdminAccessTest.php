@@ -12,7 +12,7 @@ class AdminAccessTest extends TestCase
     use CreatesCommerceData;
     use RefreshDatabase;
 
-    public function testGuestCannotAccessAdminDashboard(): void
+    public function test_guest_cannot_access_admin_dashboard(): void
     {
         $response = $this->get($this->adminUri());
 
@@ -23,7 +23,7 @@ class AdminAccessTest extends TestCase
         }
     }
 
-    public function testCustomerCannotAccessAdminDashboard(): void
+    public function test_customer_cannot_access_admin_dashboard(): void
     {
         $user = $this->customer();
 
@@ -32,7 +32,7 @@ class AdminAccessTest extends TestCase
         $this->assertContains($response->status(), [302, 401, 403]);
     }
 
-    public function testAdminCanAccessDashboardAndProducts(): void
+    public function test_admin_can_access_dashboard_and_products(): void
     {
         $admin = $this->admin();
 

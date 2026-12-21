@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\CheckoutException;
 use App\Models\Cart;
 use App\Repositories\CartRepository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CartService
@@ -13,8 +14,7 @@ class CartService
         private readonly CartRepository $cart,
         private readonly CatalogService $catalog,
         private readonly InventoryService $inventory,
-    ) {
-    }
+    ) {}
 
     public function cartData(?int $userId, ?string &$sessionId): array
     {
@@ -74,8 +74,8 @@ class CartService
         $productId = (int) data_get($data, 'product_id', 0);
         $product = $this->catalog->productById($productId);
 
-        if (! $product) {
-            throw new CheckoutException('Product not found.');
+        if (! $product || ! data_get($product, 'is_active', false) || ! data_get($product, 'is_in_stock', false)) {
+            throw new CheckoutException('This product is currently unavailable.', 422);
         }
 
         $variantId = data_get($data, 'product_variant_id') ? (int) data_get($data, 'product_variant_id') : null;
@@ -158,6 +158,91 @@ class CartService
         return $this->present($this->linesForCart($cart), $cart, $sessionId);
     }
 
+    public function mergeGuestCartIntoUser(int $userId, ?string $guestToken): void
+    {
+        if ($guestToken === null || trim($guestToken) === '') {
+            return;
+        }
+
+        DB::transaction(function () use ($userId, $guestToken): void {
+            $guestCart = $this->cart->findBySession($guestToken);
+
+            if (! $guestCart || data_get($guestCart, 'user_id') !== null) {
+                return;
+            }
+
+            $userCart = $this->cart->findForUser($userId);
+
+            if (! $userCart) {
+                $this->cart->assignUser($guestCart, $userId);
+
+                return;
+            }
+
+            if ((int) data_get($userCart, 'id', 0) === (int) data_get($guestCart, 'id', 0)) {
+                return;
+            }
+
+            foreach ($this->cart->items((int) data_get($guestCart, 'id', 0)) as $guestItem) {
+                $productId = (int) data_get($guestItem, 'product_id', 0);
+                $variantId = data_get($guestItem, 'product_variant_id') ? (int) data_get($guestItem, 'product_variant_id') : null;
+                $product = $this->catalog->productById($productId);
+
+                if (! $product || ! data_get($product, 'is_active', false) || ! data_get($product, 'is_in_stock', false)) {
+                    continue;
+                }
+
+                $variant = null;
+                if ($variantId !== null) {
+                    $variant = $this->catalog->productVariant($variantId);
+                    if (! $variant || (int) data_get($variant, 'product_id', 0) !== $productId) {
+                        continue;
+                    }
+                }
+
+                $available = $this->inventory->available($productId, $variantId);
+                if ($available < 1) {
+                    continue;
+                }
+
+                $existing = $this->cart->findItemForProduct((int) data_get($userCart, 'id', 0), $productId, $variantId);
+                $requested = ($existing ? (int) data_get($existing, 'quantity', 0) : 0) + (int) data_get($guestItem, 'quantity', 0);
+                $target = max(1, min(99, $available, $requested));
+                $unitPrice = $variant
+                    ? round((float) (data_get($variant, 'price') ?: data_get($product, 'price', 0)), 2)
+                    : round((float) data_get($product, 'price', 0), 2);
+                $currency = data_get($product, 'currency') ?: $this->catalog->currency();
+
+                if ($existing) {
+                    $this->cart->updateItem($existing, [
+                        'quantity' => $target,
+                        'unit_price' => $unitPrice,
+                        'line_total' => round($unitPrice * $target, 2),
+                        'currency' => $currency,
+                    ]);
+                } else {
+                    $this->cart->addItem([
+                        'cart_id' => data_get($userCart, 'id'),
+                        'product_id' => $productId,
+                        'product_variant_id' => $variantId,
+                        'quantity' => $target,
+                        'unit_price' => $unitPrice,
+                        'line_total' => round($unitPrice * $target, 2),
+                        'currency' => $currency,
+                        'product_snapshot' => [
+                            'name' => data_get($product, 'name'),
+                            'sku' => data_get($product, 'sku'),
+                            'slug' => data_get($product, 'slug'),
+                        ],
+                    ]);
+                }
+            }
+
+            $this->cart->deleteCart($guestCart);
+            $this->cart->touch($userCart);
+        });
+    }
+
     public function removeItem(?int $userId, ?string &$sessionId, int $cartItemId): array
     {
         $cart = $this->cartModel($userId, $sessionId, false);
@@ -186,7 +271,7 @@ class CartService
             $productId = (int) data_get($item, 'product_id', 0);
             $product = $this->catalog->productById($productId);
 
-            if (! $product) {
+            if (! $product || ! data_get($product, 'is_active', false) || ! data_get($product, 'is_in_stock', false)) {
                 continue;
             }
 
@@ -211,6 +296,7 @@ class CartService
                 'product_id' => $productId,
                 'product_name' => data_get($product, 'name', ''),
                 'product_slug' => data_get($product, 'slug', ''),
+                'image' => data_get($product, 'primary_image_url'),
                 'product_variant_id' => $variantId,
                 'variant_name' => $variant ? data_get($variant, 'name') : null,
                 'sku' => $variant ? data_get($variant, 'sku') : data_get($product, 'sku'),
@@ -228,7 +314,7 @@ class CartService
     private function present(array $lines, ?Cart $cart, ?string $sessionId): array
     {
         $subtotal = round((float) array_sum(array_column($lines, 'line_total')), 2);
-        $taxRate = (float) ($this->catalog->setting('store.tax_rate', null) ?: $this->catalog->setting('tax_rate', '0') ?: '0');
+        $taxRate = max(0.0, $this->catalog->floatSetting('store.tax_rate'));
         $tax = round($subtotal * $taxRate / 100, 2);
         $currency = $cart ? (string) (data_get($cart, 'currency') ?: $this->catalog->currency()) : $this->catalog->currency();
 

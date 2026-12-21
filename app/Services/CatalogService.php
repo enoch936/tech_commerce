@@ -5,13 +5,11 @@ namespace App\Services;
 use App\Models\Category;
 use App\Models\Product;
 use App\Repositories\CatalogRepository;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class CatalogService
 {
-    public function __construct(private readonly CatalogRepository $catalog)
-    {
-    }
+    public function __construct(private readonly CatalogRepository $catalog) {}
 
     public function products(array $filters = []): LengthAwarePaginator
     {
@@ -76,9 +74,14 @@ class CatalogService
         return $this->catalog->setting($key, $default);
     }
 
+    public function floatSetting(string $key, float $default = 0.0): float
+    {
+        return $this->catalog->floatSetting($key, $default);
+    }
+
     public function currency(): string
     {
-        return (string) ($this->setting('store.currency', null) ?: $this->setting('currency', 'ETB') ?: 'ETB');
+        return $this->catalog->currency();
     }
 
     public function presentProduct(Product $product): array
@@ -87,6 +90,12 @@ class CatalogService
         $category = data_get($product, 'category_id') ? $this->catalog->findCategory((int) data_get($product, 'category_id')) : null;
         $brand = data_get($product, 'brand_id') ? $this->catalog->findBrand((int) data_get($product, 'brand_id')) : null;
 
+        $images = $this->catalog->images($id);
+        $primaryImage = (string) (data_get($product, 'primary_image_url')
+            ?: data_get($images->firstWhere('is_primary', true), 'url')
+            ?: data_get($images->first(), 'url')
+            ?: '');
+
         return [
             'id' => $id,
             'name' => (string) data_get($product, 'name', ''),
@@ -94,14 +103,16 @@ class CatalogService
             'description' => data_get($product, 'description') ?: data_get($product, 'short_description'),
             'short_description' => data_get($product, 'short_description'),
             'price' => round((float) data_get($product, 'price', 0), 2),
-            'compare_at_price' => data_get($product, 'compare_at_price'),
+            'compare_at_price' => data_get($product, 'compare_at_price') !== null ? round((float) data_get($product, 'compare_at_price'), 2) : null,
             'currency' => data_get($product, 'currency') ?: $this->currency(),
             'badge' => data_get($product, 'badge'),
             'sku' => data_get($product, 'sku'),
+            'primary_image_url' => $primaryImage !== '' ? $primaryImage : null,
             'rating' => (float) data_get($product, 'rating_average', 0),
             'reviews_count' => (int) data_get($product, 'rating_count', 0),
             'stock' => (int) data_get($product, 'stock_quantity', 0),
             'is_active' => (bool) data_get($product, 'is_active', true),
+            'is_in_stock' => (bool) data_get($product, 'is_in_stock', true),
             'is_featured' => (bool) data_get($product, 'is_featured', false),
             'category' => $category ? [
                 'id' => (int) data_get($category, 'id', 0),
@@ -114,7 +125,7 @@ class CatalogService
                 'slug' => (string) data_get($brand, 'slug', ''),
                 'logo' => data_get($brand, 'logo_path'),
             ] : null,
-            'images' => $this->catalog->images($id)->map(fn ($image): array => [
+            'images' => $images->map(fn ($image): array => [
                 'id' => (int) data_get($image, 'id', 0),
                 'url' => data_get($image, 'url'),
                 'alt' => data_get($image, 'alt_text') ?: data_get($product, 'name', ''),

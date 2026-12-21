@@ -1,72 +1,357 @@
-/* ============ CHECKOUT ============ */
-function openCheckout(){
-  if(!bag.length)return;close("lBag");
-  const t=tot(),n=cnt();
-  $("co").innerHTML=`<section class="co-main"><h2>Checkout</h2><p class="co-sub">Two quick steps. No real payment is taken in this demo.</p>
-   <div class="fld"><label for="cName2">Full name</label><input id="cName2" autocomplete="name" placeholder="Your full name"></div>
-   <div class="two"><div class="fld"><label for="cMail">Email</label><input id="cMail" type="email" autocomplete="email" placeholder="name@example.com"></div>
-   <div class="fld"><label for="cTel">Phone</label><input id="cTel" type="tel" autocomplete="tel" placeholder="09 00 00 00 00"></div></div>
-   <div class="fld"><label for="cAddr">Delivery address</label><input id="cAddr" autocomplete="street-address" placeholder="Area, street, city"></div>
-   <div class="lbl" style="margin:14px 0 4px">Pay with</div>
-   <div class="pay" id="pay">${[["Telebirr","Mobile money","tb","T"],["CBE Birr","Mobile banking","cb","C"],["Mastercard","Debit or credit card","mc",""]].map(m=>`<button class="po ${method===m[0]?"on":""}" data-m="${m[0]}"><span class="mk ${m[2]}">${m[3]}</span><span><b>${m[0]}</b><small>${m[1]}</small></span><span class="rd"></span></button>`).join("")}</div>
-   <div class="cardbox ${method==="Mastercard"?"show":""}" id="cardbox"><div class="fld"><label for="cNum">Card number</label><input id="cNum" inputmode="numeric" maxlength="19" placeholder="4242 4242 4242 4242" autocomplete="off"></div>
-   <div class="two"><div class="fld"><label for="cExp">Expiry</label><input id="cExp" inputmode="numeric" maxlength="5" placeholder="MM/YY" autocomplete="off"></div><div class="fld"><label for="cCvc">Security code</label><input id="cCvc" inputmode="numeric" maxlength="4" placeholder="CVC" autocomplete="off"></div></div>
-   <p class="demo">Demo only. Do not type a real card number.</p></div>
-   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="payOk" style="flex:1;justify-content:center">Pay ${usd(t)}</button><button class="btn line" id="payNo">Test a failed payment</button></div></section>
-  <aside class="sum"><h3>Your order · ${n} ${n===1?"item":"items"}</h3>
-   ${bag.map(x=>`<div class="si"><div class="t"><img src="${x.img}" alt=""><i style="background:${x.hex}"></i></div><div><b>${esc(x.name)}</b><small>${x.color} · ${x.ed} · Qty ${x.qty}</small></div><b>${usd(x.price*x.qty)}</b></div>`).join("")}
-   <hr><div class="tl"><span>Subtotal</span><span>${usd(t)}</span></div><div class="tl"><span>Delivery</span><span>Free in this demo</span></div><div class="tl g"><span>Total</span><span>${usd(t)}</span></div></aside>`;
-  open("lCheck");
-}
-function fmtCard(v){return v.replace(/\D/g,"").slice(0,16).replace(/(.{4})/g,"$1 ").trim()}
-function fmtExp(v){v=v.replace(/\D/g,"").slice(0,4);return v.length>2?v.slice(0,2)+"/"+v.slice(2):v}
+/* ============ CHECKOUT (SERVER QUOTED & VERIFIED) ============ */
+let availableGateways = [];
 
-/* Netflix-style payment moment: full screen, progress ring, honest steps */
-function runPayment(ok){
-  if(busy)return;
-  const name=$("cName2").value.trim(),mail=$("cMail").value.trim(),addr=$("cAddr").value.trim();
-  if(ok){
-    if(!name||!mail||!addr)return toast("Fill in your name, email and address first");
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail))return toast("That email does not look right");
-    if(method==="Mastercard"){
-      if($("cNum").value.replace(/\D/g,"").length<13)return toast("Enter the card number");
-      if(!/^\d\d\/\d\d$/.test($("cExp").value))return toast("Enter expiry as MM/YY");
-      if($("cCvc").value.length<3)return toast("Enter the security code");
+function defaultPaymentOptions() {
+  const opts = [
+    { key: "chapa", label: "Chapa", desc: "Telebirr, CBE Birr & cards (hosted)", badge: "tb", glyph: "Ch", configured: false },
+    { key: "telebirr", label: "Telebirr (Direct)", desc: "Ethio Telecom merchant checkout", badge: "tb", glyph: "T", configured: false },
+    { key: "cbebirr", label: "CBE Birr (Direct)", desc: "Commercial Bank merchant checkout", badge: "cb", glyph: "C", configured: false },
+    { key: "card", label: "Card payment", desc: "Secure hosted checkout page", badge: "mc", glyph: "", configured: false },
+  ];
+  if (ET_CONFIG.sandboxUi) {
+    opts.unshift({ key: "sandbox", label: "Sandbox test", desc: "Local test payment only", badge: "tb", glyph: "S", configured: true });
+  }
+  return opts;
+}
+
+function paymentOptions() {
+  if (!availableGateways.length) return defaultPaymentOptions();
+  const meta = {
+    sandbox: { desc: "Local test payment only", badge: "tb", glyph: "S" },
+    chapa: { desc: "Telebirr, CBE Birr & cards (hosted)", badge: "tb", glyph: "Ch" },
+    telebirr: { desc: "Ethio Telecom merchant checkout", badge: "tb", glyph: "T" },
+    cbebirr: { desc: "Commercial Bank merchant checkout", badge: "cb", glyph: "C" },
+    card: { desc: "Secure hosted checkout page", badge: "mc", glyph: "" },
+  };
+  return availableGateways.map(g => {
+    const m = meta[g.key] || { desc: "Hosted payment provider", badge: "tb", glyph: "P" };
+    return {
+      key: g.key,
+      label: g.label,
+      desc: g.configured ? m.desc : "Not configured on this server yet",
+      badge: m.badge,
+      glyph: m.glyph,
+      configured: Boolean(g.configured),
+    };
+  });
+}
+
+function renderGatewayList() {
+  const payEl = $("pay");
+  if (!payEl) return;
+  const opts = paymentOptions();
+  const firstConfigured = opts.find(o => o.configured);
+  if (!opts.some(o => o.key === method && o.configured) && firstConfigured) {
+    method = firstConfigured.key;
+  }
+  payEl.innerHTML = opts.map(m => `
+    <button class="po ${method === m.key ? "on" : ""}" type="button" role="radio" aria-checked="${method === m.key}" data-m="${esc(m.key)}" ${m.configured ? "" : 'aria-disabled="true" style="opacity:.6"'}>
+      <span class="mk ${esc(m.badge)}">${esc(m.glyph)}</span>
+      <span><b>${esc(m.label)}${m.configured ? "" : " · Not configured"}</b><small>${esc(m.desc)}</small></span>
+      <span class="rd"></span>
+    </button>`).join("");
+  const notice = $("cardNotice");
+  if (notice) notice.style.display = method === "card" || method === "chapa" ? "block" : "none";
+}
+
+function renderCheckoutSummary() {
+  const sum = $("coSum");
+  if (!sum) return;
+  const q = serverQuote || cart;
+  const curCode = q.currency || cart.currency || ET_CONFIG.currency;
+  const lines = Array.isArray(q.lines) && q.lines.length ? q.lines : cart.items;
+  const itemCount = Number(q.item_count ?? cart.item_count ?? 0);
+
+  sum.innerHTML = `<h3>Your order · ${itemCount} ${itemCount === 1 ? "item" : "items"}</h3>
+    ${lines.map(item => {
+      const img = safeUrl(item.image) || FALLBACK_IMG;
+      const variant = item.variant_name ? `${esc(item.variant_name)} · ` : "";
+      return `<div class="si">
+        <div class="t"><img src="${esc(img)}" alt="${esc(item.product_name)}"></div>
+        <div><b>${esc(item.product_name)}</b><small>${variant}Qty ${Number(item.quantity)}</small></div>
+        <b>${esc(money(item.line_total, curCode))}</b>
+      </div>`;
+    }).join("")}
+    <hr>
+    <div class="tl"><span>Subtotal</span><span>${esc(money(q.subtotal, curCode))}</span></div>
+    ${Number(q.discount || 0) > 0 ? `<div class="tl"><span>Discount</span><span>−${esc(money(q.discount, curCode))}</span></div>` : ""}
+    <div class="tl"><span>Delivery</span><span>${Number(q.shipping || 0) > 0 ? esc(money(q.shipping, curCode)) : "Calculated by server"}</span></div>
+    ${Number(q.tax || 0) > 0 ? `<div class="tl"><span>Tax</span><span>${esc(money(q.tax, curCode))}</span></div>` : ""}
+    <div class="tl g"><span>Total</span><span id="coTotal">${esc(money(q.total, curCode))}</span></div>`;
+
+  const payBtn = $("payOk");
+  if (payBtn) {
+    payBtn.textContent = `Place order · ${money(q.total, curCode)}`;
+  }
+}
+
+async function refreshCheckoutQuote(couponCode = "") {
+  try {
+    serverQuote = await API.quoteCheckout({
+      coupon_code: couponCode || undefined,
+    });
+    renderCheckoutSummary();
+    const errBox = $("coCouponMsg");
+    if (errBox) {
+      errBox.textContent = couponCode ? "Coupon applied." : "";
+      errBox.style.color = "var(--ok)";
+    }
+  } catch (err) {
+    const errBox = $("coCouponMsg");
+    if (errBox) {
+      errBox.textContent = err.message || "Could not refresh quote.";
+      errBox.style.color = "#b91c1c";
     }
   }
-  busy=true;
-  const total=tot(),ref="ET-"+Math.random().toString(36).slice(2,8).toUpperCase(),used=method;
-  const steps=method==="Mastercard"?["Securing your connection","Contacting your bank","Confirming the payment"]:[`Opening ${method}`,"Waiting for your approval","Confirming the payment"];
-  close("lCheck");
-  const pr=$("proc"),inn=$("procIn");pr.classList.add("open");document.body.style.overflow="hidden";
-  inn.innerHTML=`<div class="loader"><svg viewBox="0 0 120 120"><circle class="tr" cx="60" cy="60" r="54"/><circle class="pg" id="pg" cx="60" cy="60" r="54"/></svg><div class="mid" id="pct">0%</div></div>
-   <h3 id="pt">${steps[0]}</h3><p id="ps">Please keep this screen open</p><div class="steps">${steps.map((_,i)=>`<i class="${i===0?"on":""}"></i>`).join("")}</div>`;
-  const pg=$("pg"),C=339.3;let p=0,stop=ok?100:62;
-  const sub=["Please keep this screen open","This only takes a moment","Almost there"];
-  const tick=setInterval(()=>{
-    p+=REDUCE?12:(Math.random()*5+2.2);
-    if(p>=stop)p=stop;
-    pg.style.strokeDashoffset=C*(1-p/100);$("pct").textContent=Math.round(p)+"%";
-    const si=p<34?0:p<68?1:2;
-    $("pt").textContent=steps[si];$("ps").textContent=sub[si];
-    $$(".steps i").forEach((d,i)=>d.classList.toggle("on",i<=si));
-    if(p>=stop){clearInterval(tick);setTimeout(()=>finishPay(ok,{name,total,ref,used}),ok?450:650)}
-  },110);
 }
-function finishPay(ok,d){
-  const inn=$("procIn");
-  if(ok){
-    inn.innerHTML=`<div class="mark ok">✓</div><h3>Payment received</h3><p>Thank you, ${esc(d.name.split(" ")[0])}. Your order is confirmed.</p>
-     <div class="rcpt"><div><span>Reference</span><b>${d.ref}</b></div><div><span>Paid with</span><b>${d.used}</b></div><div><span>Total</span><b>${usd(d.total)}</b></div></div>
-     <button class="btn white" id="payDone">Back to the store</button>`;
-    bag=[];drawBag();
-  }else{
-    inn.innerHTML=`<div class="mark bad">!</div><h3>Payment did not go through</h3><p>Nothing was charged. Your bag is still saved.</p>
-     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn white" id="payRetry">Try again</button><button class="btn outline-w" id="payDone">Back to the store</button></div>`;
+
+async function openCheckout() {
+  if (!cart.items.length) return;
+  close("lBag");
+
+  checkoutKey = uuid();
+  serverQuote = null;
+  const userName = ET_CONFIG.user ? ET_CONFIG.user.name || "" : "";
+  const userEmail = ET_CONFIG.user ? ET_CONFIG.user.email || "" : "";
+
+  const co = $("co");
+  if (!co) return;
+
+  co.innerHTML = `<section class="co-main">
+    <h2 id="coHeading">Checkout</h2>
+    <p class="co-sub">All totals and availability are verified on the server. Payments use hosted provider pages — card numbers never touch Easy Tech.</p>
+    <div id="coError" role="alert" aria-live="assertive" style="color:#b91c1c;font-size:13px;margin-bottom:10px"></div>
+    <form id="coForm" aria-labelledby="coHeading" novalidate>
+      <div class="fld"><label for="cName2">Full name</label><input id="cName2" name="name" value="${esc(userName)}" autocomplete="name" required maxlength="255" placeholder="Your full name"></div>
+      <div class="two">
+        <div class="fld"><label for="cMail">Email</label><input id="cMail" name="email" type="email" value="${esc(userEmail)}" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required maxlength="255" placeholder="name@example.com"></div>
+        <div class="fld"><label for="cTel">Phone</label><input id="cTel" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+251 9..."></div>
+      </div>
+      <div class="fld"><label for="cAddr">Delivery address</label><input id="cAddr" name="address" autocomplete="street-address" required maxlength="500" placeholder="Area, street, building"></div>
+      <div class="two">
+        <div class="fld"><label for="cCity">City</label><input id="cCity" name="city" value="Addis Ababa" autocomplete="address-level2" maxlength="100" placeholder="Addis Ababa"></div>
+        <div class="fld"><label for="cCoupon">Coupon code (optional)</label><input id="cCoupon" name="coupon_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="50" placeholder="SAVE10"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <button class="btn line" type="button" id="applyCoupon">Apply coupon</button>
+        <span id="coCouponMsg" role="status" aria-live="polite" style="font-size:12px"></span>
+      </div>
+      <div class="lbl" style="margin:14px 0 4px">Pay with</div>
+      <div class="pay" id="pay" role="radiogroup" aria-label="Payment method"></div>
+      <p class="demo" id="cardNotice" style="display:none">You will be redirected to the payment provider's secure hosted page. Your order stays pending until the server verifies payment.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn primary" type="submit" id="payOk" style="flex:1;justify-content:center">Place order · ${esc(money(cart.total, cart.currency))}</button>
+        ${ET_CONFIG.sandboxUi ? `<button class="btn line" type="button" id="payNo">Test a failed payment</button>` : ""}
+      </div>
+    </form>
+  </section>
+  <aside class="sum" id="coSum"></aside>`;
+
+  renderGatewayList();
+  renderCheckoutSummary();
+  open("lCheck");
+
+  await Promise.allSettled([
+    refreshCheckoutQuote(),
+    API.paymentGateways().then(res => {
+      if (res && Array.isArray(res.data)) {
+        availableGateways = res.data;
+        renderGatewayList();
+      }
+    }).catch(() => {}),
+  ]);
+}
+
+function showCoError(msg) {
+  const box = $("coError");
+  if (box) box.textContent = String(msg || "");
+}
+
+function firstValidationError(err) {
+  if (err && err.errors && typeof err.errors === "object") {
+    const firstKey = Object.keys(err.errors)[0];
+    if (firstKey && Array.isArray(err.errors[firstKey]) && err.errors[firstKey][0]) {
+      return err.errors[firstKey][0];
+    }
   }
-  busy=false;
+  return (err && err.message) ? err.message : "Could not complete checkout.";
 }
-function endPay(reopen){
-  $("proc").classList.remove("open");document.body.style.overflow="";
-  if(reopen)openCheckout();else toast("Thanks for visiting Easy Tech");
+
+async function runPayment(simulateFailure = false) {
+  if (busy) return;
+  showCoError("");
+
+  const name = $("cName2") ? $("cName2").value.trim() : "";
+  const email = $("cMail") ? $("cMail").value.trim() : "";
+  const phone = $("cTel") ? $("cTel").value.trim() : "";
+  const address = $("cAddr") ? $("cAddr").value.trim() : "";
+  const city = $("cCity") ? $("cCity").value.trim() : "";
+  const couponCode = $("cCoupon") ? $("cCoupon").value.trim() : "";
+
+  if (!name || !email || !address) {
+    showCoError("Please enter your full name, email address, and delivery address.");
+    if (!name && $("cName2")) $("cName2").focus();
+    else if (!email && $("cMail")) $("cMail").focus();
+    else if ($("cAddr")) $("cAddr").focus();
+    return;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showCoError("Please enter a valid email address.");
+    if ($("cMail")) $("cMail").focus();
+    return;
+  }
+
+  busy = true;
+  if ($("payOk")) $("payOk").disabled = true;
+  if ($("payNo")) $("payNo").disabled = true;
+
+  close("lCheck");
+  const pr = $("proc"), inn = $("procIn");
+  pr.classList.add("open");
+  document.body.style.overflow = "hidden";
+
+  const steps = ["Verifying cart and stock", "Creating your order", "Initialising payment gateway"];
+  inn.innerHTML = `<div class="loader"><svg viewBox="0 0 120 120"><circle class="tr" cx="60" cy="60" r="54"/><circle class="pg" id="pg" cx="60" cy="60" r="54"/></svg><div class="mid" id="pct">15%</div></div>
+    <h3 id="pt">${esc(steps[0])}</h3><p id="ps">Please keep this screen open</p><div class="steps">${steps.map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>`;
+
+  const setProgress = (pct, idx, sub) => {
+    const pg = $("pg");
+    if (pg) pg.style.strokeDashoffset = String(339.3 * (1 - pct / 100));
+    if ($("pct")) $("pct").textContent = `${Math.round(pct)}%`;
+    if ($("pt")) $("pt").textContent = steps[idx];
+    if ($("ps")) $("ps").textContent = sub;
+    $$(".steps i").forEach((d, i) => d.classList.toggle("on", i <= idx));
+  };
+
+  try {
+    setProgress(35, 1, "Reserving inventory on the server");
+    const orderResponse = await API.placeOrder({
+      name,
+      email,
+      phone: phone || null,
+      address,
+      city: city || null,
+      coupon_code: couponCode || null,
+    }, checkoutKey || (checkoutKey = uuid()));
+
+    const orderData = orderResponse && orderResponse.data ? orderResponse.data : orderResponse;
+    lastOrder = orderData;
+    lastOrderToken = orderResponse && orderResponse.order_token ? orderResponse.order_token : null;
+
+    setProgress(70, 2, "Connecting to payment provider");
+    const paymentPayload = {
+      gateway: method,
+      return_url: `${location.origin}/orders/track`,
+    };
+    if (ET_CONFIG.sandboxUi && simulateFailure && method === "sandbox") {
+      paymentPayload.simulate_failure = true;
+    }
+
+    const payResponse = await API.confirmPayment(
+      orderData.id,
+      paymentPayload,
+      uuid(),
+      lastOrderToken,
+    );
+    const payData = payResponse && payResponse.data ? payResponse.data : payResponse;
+
+    await refreshCart();
+    setProgress(100, 2, "Done");
+
+    const redirectUrl = safeUrl(payData.checkout_url || "");
+    if (payData.status === "pending" && redirectUrl) {
+      finishPay("redirect", {
+        orderNumber: orderData.order_number,
+        reference: payData.reference,
+        gateway: payData.gateway,
+        checkoutUrl: redirectUrl,
+        total: orderData.total,
+        currency: orderData.currency || ET_CONFIG.currency,
+      });
+      return;
+    }
+
+    if (payData.status === "failed") {
+      finishPay(false, {
+        orderNumber: orderData.order_number,
+        message: "The payment did not go through. Reserved stock was released.",
+      });
+    } else if (payData.status === "captured") {
+      finishPay(true, {
+        name,
+        orderNumber: orderData.order_number,
+        reference: payData.reference,
+        gateway: payData.gateway,
+        total: orderData.total,
+        currency: orderData.currency || ET_CONFIG.currency,
+      });
+    } else {
+      finishPay(false, {
+        orderNumber: orderData.order_number,
+        message: payData.message || "Your order was created and is awaiting verified payment confirmation.",
+      });
+    }
+  } catch (err) {
+    finishPay(false, {
+      orderNumber: lastOrder ? lastOrder.order_number : "",
+      message: firstValidationError(err),
+    });
+  } finally {
+    busy = false;
+  }
+}
+
+function finishPay(state, d) {
+  const inn = $("procIn");
+  if (!inn) return;
+  if (state === "redirect") {
+    inn.innerHTML = `<div class="mark ok" style="background:#2f6bff22;color:#6a8dff;box-shadow:0 0 0 12px #2f6bff14,0 0 80px #2f6bff44">→</div>
+      <h3>Continue to payment</h3>
+      <p>Order ${esc(d.orderNumber)} is reserved. Your order will be marked paid only after the server verifies payment with ${esc(d.gateway)}.</p>
+      <div class="rcpt">
+        <div><span>Order</span><b>${esc(d.orderNumber)}</b></div>
+        <div><span>Reference</span><b>${esc(d.reference)}</b></div>
+        <div><span>Total</span><b>${esc(money(d.total, d.currency))}</b></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <a class="btn white" href="${esc(d.checkoutUrl)}" rel="noopener">Proceed to ${esc(d.gateway)}</a>
+        <a class="btn outline-w" href="/orders/track">Track order</a>
+      </div>`;
+    checkoutKey = null;
+    return;
+  }
+  if (state === true) {
+    const trackLink = d.orderNumber
+      ? `<a class="btn outline-w" href="/orders/track">Track order</a>`
+      : "";
+    inn.innerHTML = `<div class="mark ok">✓</div><h3>Order confirmed</h3>
+      <p>Thank you, ${esc(String(d.name || "").split(" ")[0])}. Your payment has been verified.</p>
+      <div class="rcpt">
+        <div><span>Order</span><b>${esc(d.orderNumber)}</b></div>
+        <div><span>Reference</span><b>${esc(d.reference)}</b></div>
+        <div><span>Gateway</span><b>${esc(d.gateway)}</b></div>
+        <div><span>Total</span><b>${esc(money(d.total, d.currency))}</b></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        ${trackLink}
+        <button class="btn white" type="button" id="payDone">Back to the store</button>
+      </div>`;
+    checkoutKey = null;
+  } else {
+    inn.innerHTML = `<div class="mark bad">!</div><h3>Payment not completed</h3>
+      <p>${esc(d.message || "Nothing was charged.")}</p>
+      ${d.orderNumber ? `<div class="rcpt"><div><span>Order</span><b>${esc(d.orderNumber)}</b></div></div>` : ""}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <button class="btn white" type="button" id="payRetry">Return to checkout</button>
+        <button class="btn outline-w" type="button" id="payDone">Back to the store</button>
+      </div>`;
+  }
+}
+
+function endPay(reopen) {
+  const pr = $("proc");
+  if (pr) pr.classList.remove("open");
+  document.body.style.overflow = "";
+  if (reopen && cart.items.length) openCheckout();
 }

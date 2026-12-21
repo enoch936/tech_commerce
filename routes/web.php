@@ -1,40 +1,119 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CmsPageController;
+use App\Http\Controllers\Admin\CommandPaletteController;
+use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DeliveryZoneController;
+use App\Http\Controllers\Admin\FinanceController;
 use App\Http\Controllers\Admin\HomepageSectionController;
 use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\StoreSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\WebAuthController;
+use App\Http\Controllers\Storefront\AccountController;
 use App\Http\Controllers\Storefront\HomeController;
+use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/pages/{slug}', [PublicPageController::class, 'show'])->name('pages.show');
+Route::get('/contact', [PublicPageController::class, 'contact'])->name('contact.show');
+Route::post('/contact', [PublicPageController::class, 'submitContact'])->middleware('throttle:register')->name('contact.submit');
+
+Route::get('/orders/track', [AccountController::class, 'showTrack'])->name('orders.track');
+Route::post('/orders/track', [AccountController::class, 'track'])->middleware('throttle:search')->name('orders.track.submit');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [WebAuthController::class, 'create'])->name('login');
-    Route::post('/login', [WebAuthController::class, 'store'])->name('login.store');
+    Route::post('/login', [WebAuthController::class, 'store'])->middleware('throttle:login')->name('login.store');
+    Route::get('/register', [WebAuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [WebAuthController::class, 'register'])->middleware('throttle:register')->name('register.store');
 });
 
-Route::post('/logout', [WebAuthController::class, 'destroy'])->middleware('auth')->name('logout');
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [WebAuthController::class, 'destroy'])->name('logout');
+    Route::get('/account', [AccountController::class, 'profile'])->name('account.index');
+    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
+    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password');
+    Route::post('/account/addresses', [AccountController::class, 'storeAddress'])->name('account.addresses.store');
+    Route::delete('/account/addresses/{address}', [AccountController::class, 'destroyAddress'])->name('account.addresses.destroy');
+    Route::post('/account/wishlist/{product}', [AccountController::class, 'toggleWishlist'])->name('account.wishlist.toggle');
+    Route::post('/products/{product}/reviews', [AccountController::class, 'storeReview'])->name('products.reviews.store');
+    Route::get('/orders', [AccountController::class, 'orders'])->name('orders.index');
+    Route::post('/orders/{order}/cancel', [AccountController::class, 'cancelOrder'])->whereNumber('order')->name('orders.cancel');
+});
 
-Route::middleware(['auth', 'role:admin,staff'])->prefix('admin')->name('admin.')->group(function (): void {
+Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/search', [CommandPaletteController::class, 'search'])->name('search');
+
+    Route::get('products/export/csv', [ProductController::class, 'exportCsv'])->name('products.export');
+    Route::post('products/import/csv', [ProductController::class, 'importCsv'])->name('products.import');
+    Route::post('products/bulk', [ProductController::class, 'bulk'])->name('products.bulk');
+    Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
+    Route::patch('products/{product}/quick', [ProductController::class, 'quickUpdate'])->name('products.quick');
+    Route::post('products/{product}/images', [ProductController::class, 'uploadImage'])->name('products.images.store');
+    Route::patch('products/{product}/images/reorder', [ProductController::class, 'reorderImages'])->name('products.images.reorder');
+    Route::patch('products/{product}/images/{image}', [ProductController::class, 'updateImage'])->name('products.images.update');
+    Route::delete('products/{product}/images/{image}', [ProductController::class, 'deleteImage'])->name('products.images.destroy');
     Route::resource('products', ProductController::class)->except(['show']);
+
     Route::resource('categories', CategoryController::class)->except(['show']);
+    Route::resource('brands', BrandController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    Route::get('orders/create/manual', [OrderController::class, 'create'])->name('orders.create');
+    Route::post('orders/create/manual', [OrderController::class, 'storeManual'])->name('orders.storeManual');
+    Route::get('orders/export/csv', [OrderController::class, 'exportCsv'])->name('orders.export');
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::patch('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.updateStatus');
+    Route::post('orders/{order}/shipments', [OrderController::class, 'addShipment'])->name('orders.shipments.store');
+    Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund');
+    Route::post('orders/{order}/notes', [OrderController::class, 'addNote'])->name('orders.notes.store');
+    Route::get('orders/{order}/invoice', [OrderController::class, 'invoice'])->name('orders.invoice');
+    Route::get('orders/{order}/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packingSlip');
+
     Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::patch('inventory/{inventory}', [InventoryController::class, 'update'])->name('inventory.update');
-    Route::resource('users', UserController::class)->only(['index', 'edit', 'update', 'destroy']);
+
+    Route::resource('coupons', CouponController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('promotions', PromotionController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('reviews', ReviewController::class)->only(['index', 'update', 'destroy']);
+
+    Route::get('finance', [FinanceController::class, 'index'])->name('finance.index');
+    Route::get('finance/export/csv', [FinanceController::class, 'exportCsv'])->name('finance.export');
+    Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('reports/export/{type}', [ReportController::class, 'exportCsv'])->name('reports.export');
+
+    Route::get('users', [UserController::class, 'index'])->name('users.index');
+    Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
+    Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+    Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggleActive');
+    Route::post('users/{user}/notes', [UserController::class, 'addNote'])->name('users.notes.store');
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+
     Route::resource('banners', BannerController::class)->except(['show']);
     Route::resource('homepage-sections', HomepageSectionController::class)->except(['show']);
+    Route::resource('pages', CmsPageController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('messages', MessageController::class)->only(['index', 'update', 'destroy']);
+    Route::resource('delivery-zones', DeliveryZoneController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+    Route::post('sessions/{session}/revoke', [AuditLogController::class, 'revokeSession'])->name('sessions.revoke');
+
     Route::get('settings', [StoreSettingController::class, 'index'])->name('settings.index');
     Route::patch('settings', [StoreSettingController::class, 'update'])->name('settings.update');
     Route::resource('roles', RoleController::class)->except(['show']);

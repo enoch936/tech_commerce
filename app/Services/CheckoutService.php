@@ -20,8 +20,7 @@ class CheckoutService
         private readonly OrderRepository $orders,
         private readonly InventoryService $inventory,
         private readonly OrderService $orderService,
-    ) {
-    }
+    ) {}
 
     public function quote(?int $userId, ?string &$guestToken, array $data): array
     {
@@ -128,16 +127,17 @@ class CheckoutService
     {
         $subtotal = round((float) array_sum(array_column($lines, 'line_total')), 2);
         $discount = $this->discount($subtotal, data_get($data, 'coupon_code'));
-                $shipping = max(0.0, (float) ($this->catalog->setting('store.shipping_fee', null) ?: $this->catalog->setting('shipping_fee', '0') ?: '0'));
-        $freeShipping = (float) ($this->catalog->setting('store.free_shipping_threshold', null) ?: $this->catalog->setting('free_shipping_threshold', '0') ?: '0');
+        $shipping = max(0.0, $this->catalogService->floatSetting('store.shipping_fee'));
+        $freeShipping = max(0.0, $this->catalogService->floatSetting('store.free_shipping_threshold'));
 
         if ($freeShipping > 0 && $subtotal >= $freeShipping) {
-                    $shipping = max(0.0, (float) ($this->catalog->setting('store.shipping_fee', null) ?: $this->catalog->setting('shipping_fee', '0') ?: '0'));
+            $shipping = 0.0;
         }
 
-        $taxRate = (float) ($this->catalog->setting('store.tax_rate', null) ?: $this->catalog->setting('tax_rate', '0') ?: '0');
-        $tax = round(max(0.0, $subtotal - $discount) * $taxRate / 100, 2);
-        $total = round(max(0.0, $subtotal - $discount) + $shipping + $tax, 2);
+        $taxRate = max(0.0, $this->catalogService->floatSetting('store.tax_rate'));
+        $taxable = max(0.0, $subtotal - $discount);
+        $tax = round($taxable * $taxRate / 100, 2);
+        $total = round($taxable + $shipping + $tax, 2);
 
         return [
             'lines' => $lines,

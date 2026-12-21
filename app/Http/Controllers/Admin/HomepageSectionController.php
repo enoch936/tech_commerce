@@ -5,25 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Requests\Admin\StoreHomepageSectionRequest;
 use App\Http\Requests\Admin\UpdateHomepageSectionRequest;
 use App\Models\HomepageSection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class HomepageSectionController extends AdminController
 {
-    private const FIELDS = ['title', 'type', 'content', 'sort_order'];
-    private const BOOLEANS = ['is_active'];
-
     public function index(Request $request)
     {
         $this->authorize('viewAny', HomepageSection::class);
 
-        $query = HomepageSection::query();
-
-        if ($request->filled('q')) {
-            $query->where('title', 'like', '%'.$request->string('q')->toString().'%');
-        }
-
-        $sections = $query
-            ->when($this->hasColumn('homepage_sections', 'sort_order'), fn ($query) => $query->orderBy('sort_order'))
+        $sections = HomepageSection::query()
+            ->when($request->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$request->string('q')->toString().'%'))
+            ->orderBy('sort_order')
             ->paginate(15)
             ->withQueryString();
 
@@ -34,43 +27,82 @@ class HomepageSectionController extends AdminController
     {
         $this->authorize('create', HomepageSection::class);
 
-        return view('admin.homepage-sections.create', ['section' => new HomepageSection()]);
+        return view('admin.homepage-sections.create', ['section' => new HomepageSection(['is_active' => true, 'sort_order' => 0])]);
     }
 
-    public function store(StoreHomepageSectionRequest $request)
+    public function store(StoreHomepageSectionRequest $request): RedirectResponse
     {
         $this->authorize('create', HomepageSection::class);
+        $data = $request->validated();
 
-        HomepageSection::create($this->attributes($request, 'homepage_sections', self::FIELDS, self::BOOLEANS));
+        $decoded = $this->decodeContent($data['content'] ?? null);
+        $section = HomepageSection::query()->create([
+            'key' => trim($data['key']),
+            'title' => $data['title'] ?? null,
+            'subtitle' => $data['subtitle'] ?? null,
+            'content' => $decoded,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('homepage_section_created', $section, null, ['key' => $section->key]);
 
         return redirect()->route('admin.homepage-sections.index')->with('success', 'Homepage section created successfully.');
     }
 
     public function edit(mixed $section)
     {
+        /** @var HomepageSection $section */
         $section = $this->resolve(HomepageSection::class, $section);
         $this->authorize('update', $section);
 
         return view('admin.homepage-sections.edit', compact('section'));
     }
 
-    public function update(UpdateHomepageSectionRequest $request, mixed $section)
+    public function update(UpdateHomepageSectionRequest $request, mixed $section): RedirectResponse
     {
+        /** @var HomepageSection $section */
         $section = $this->resolve(HomepageSection::class, $section);
         $this->authorize('update', $section);
+        $data = $request->validated();
 
-        $section->update($this->attributes($request, 'homepage_sections', self::FIELDS, self::BOOLEANS));
+        $decoded = $this->decodeContent($data['content'] ?? null);
+        $section->update([
+            'key' => trim($data['key']),
+            'title' => $data['title'] ?? null,
+            'subtitle' => $data['subtitle'] ?? null,
+            'content' => $decoded,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('homepage_section_updated', $section, null, ['key' => $section->key]);
 
         return redirect()->route('admin.homepage-sections.index')->with('success', 'Homepage section updated successfully.');
     }
 
-    public function destroy(mixed $section)
+    public function destroy(mixed $section): RedirectResponse
     {
+        /** @var HomepageSection $section */
         $section = $this->resolve(HomepageSection::class, $section);
         $this->authorize('delete', $section);
 
+        $this->audit('homepage_section_deleted', $section, ['key' => $section->key], null);
         $section->delete();
 
         return redirect()->route('admin.homepage-sections.index')->with('success', 'Homepage section deleted successfully.');
+    }
+
+    private function decodeContent(mixed $raw): array
+    {
+        if (is_array($raw)) {
+            return $raw;
+        }
+        if (! is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $json = json_decode($raw, true);
+
+        return is_array($json) ? $json : ['body' => trim($raw)];
     }
 }

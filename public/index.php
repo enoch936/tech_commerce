@@ -1,9 +1,13 @@
 <?php
 
+use App\Support\PhpVersionGuard;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
+
+require_once __DIR__.'/../app/Support/PhpVersionGuard.php';
+PhpVersionGuard::enforceFromGlobals();
 
 if (file_exists(__DIR__.'/../storage/framework/maintenance.php')) {
     require __DIR__.'/../storage/framework/maintenance.php';

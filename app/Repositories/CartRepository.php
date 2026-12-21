@@ -95,6 +95,7 @@ class CartRepository
         return CartItem::query()->where('cart_id', $cartId)->delete();
     }
 
+    /** @return Collection<int, Cart> */
     public function expiredCarts(int $minutes): Collection
     {
         return Cart::query()

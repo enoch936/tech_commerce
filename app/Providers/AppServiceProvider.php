@@ -2,37 +2,60 @@
 
 namespace App\Providers;
 
+use App\Models\AuditLog;
 use App\Models\Banner;
+use App\Models\Brand;
 use App\Models\Category;
+use App\Models\CmsPage;
+use App\Models\ContactMessage;
+use App\Models\Coupon;
+use App\Models\DeliveryZone;
 use App\Models\HomepageSection;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Promotion;
+use App\Models\Review;
 use App\Models\Role;
 use App\Models\StoreSetting;
 use App\Models\User;
+use App\Policies\AuditLogPolicy;
 use App\Policies\BannerPolicy;
+use App\Policies\BrandPolicy;
 use App\Policies\CategoryPolicy;
+use App\Policies\CmsPagePolicy;
+use App\Policies\ContactMessagePolicy;
+use App\Policies\CouponPolicy;
+use App\Policies\DeliveryZonePolicy;
 use App\Policies\HomepageSectionPolicy;
 use App\Policies\InventoryPolicy;
 use App\Policies\OrderPolicy;
+use App\Policies\PaymentPolicy;
 use App\Policies\ProductPolicy;
+use App\Policies\PromotionPolicy;
+use App\Policies\ReviewPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StoreSettingPolicy;
 use App\Policies\UserPolicy;
+use App\Support\PhpVersionGuard;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    public function register(): void
-    {
-    }
+    public function register(): void {}
 
     public function boot(): void
     {
+        PhpVersionGuard::check(PHP_VERSION, (string) $this->app->environment());
+
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(Brand::class, BrandPolicy::class);
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Banner::class, BannerPolicy::class);
@@ -40,5 +63,52 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(StoreSetting::class, StoreSettingPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Inventory::class, InventoryPolicy::class);
+        Gate::policy(Coupon::class, CouponPolicy::class);
+        Gate::policy(Promotion::class, PromotionPolicy::class);
+        Gate::policy(Review::class, ReviewPolicy::class);
+        Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(CmsPage::class, CmsPagePolicy::class);
+        Gate::policy(ContactMessage::class, ContactMessagePolicy::class);
+        Gate::policy(DeliveryZone::class, DeliveryZonePolicy::class);
+        Gate::policy(Payment::class, PaymentPolicy::class);
+
+        $this->configureRateLimiters();
+    }
+
+    private function configureRateLimiters(): void
+    {
+        RateLimiter::for('login', fn (Request $request): array => [
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            Limit::perMinute(5)->by('acct:'.strtolower((string) $request->input('email', '')).'|'.$request->ip()),
+        ]);
+
+        RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(5)->by('ip:'.$request->ip()));
+
+        RateLimiter::for('password-reset', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perMinute(3)->by('acct:'.strtolower((string) $request->input('email', ''))),
+        ]);
+
+        RateLimiter::for('cart', fn (Request $request): Limit => Limit::perMinute(60)->by(
+            $request->user() ? 'u:'.$request->user()->id : 'ip:'.$request->ip()
+        ));
+
+        RateLimiter::for('checkout', fn (Request $request): Limit => Limit::perMinute(20)->by(
+            $request->user() ? 'u:'.$request->user()->id : 'ip:'.$request->ip()
+        ));
+
+        RateLimiter::for('payment-confirm', fn (Request $request): Limit => Limit::perMinute(20)->by(
+            $request->user() ? 'u:'.$request->user()->id : 'ip:'.$request->ip()
+        ));
+
+        RateLimiter::for('webhooks', fn (Request $request): Limit => Limit::perMinute(120)->by('wh:'.$request->ip()));
+
+        RateLimiter::for('search', fn (Request $request): Limit => Limit::perMinute(60)->by(
+            $request->user() ? 'u:'.$request->user()->id : 'ip:'.$request->ip()
+        ));
+
+        RateLimiter::for('admin', fn (Request $request): Limit => Limit::perMinute(120)->by(
+            $request->user() ? 'adm:'.$request->user()->id : 'ip:'.$request->ip()
+        ));
     }
 }

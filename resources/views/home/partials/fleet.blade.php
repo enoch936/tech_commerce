@@ -3,7 +3,7 @@
     <div class="fleet-pin" id="fleetPin">
       <div class="fleet-txt">
         <div class="k" id="fK"><i></i><span>{{ $fleet['kind'] }}</span></div>
-        <h2 id="fH">{!! $fleet['title'] !!}</h2>
+        <h2 id="fH">{!! \App\Support\HtmlSanitizer::cleanInline($fleet['title']) !!}</h2>
         <p id="fP">{{ $fleet['copy'] }}</p>
         <div class="swatches" id="fSw" role="group" aria-label="Choose colour"></div>
         <div class="fleet-price" id="fPr"></div>

@@ -11,7 +11,7 @@ class CatalogTest extends TestCase
     use CreatesCommerceData;
     use RefreshDatabase;
 
-    public function testProductListDetailAndCategoriesExposeCatalogData(): void
+    public function test_product_list_detail_and_categories_expose_catalog_data(): void
     {
         $category = $this->category(['name' => 'Laptops', 'slug' => 'laptops']);
         $product = $this->product([
@@ -38,7 +38,7 @@ class CatalogTest extends TestCase
             ->assertSee('Aero Fourteen', false);
     }
 
-    public function testMissingProductReturnsNotFound(): void
+    public function test_missing_product_returns_not_found(): void
     {
         $this->getJson('/api/catalog/products/does-not-exist')->assertNotFound();
     }

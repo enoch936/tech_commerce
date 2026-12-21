@@ -8,8 +8,8 @@ use App\Models\HomepageSection;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductImage;
-use App\Models\StoreSetting;
 use App\Models\Storefront\HomeModel;
+use App\Models\StoreSetting;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -17,7 +17,7 @@ class StorefrontSeeder extends Seeder
 {
     public function run(): void
     {
-        $home = (new HomeModel())->home();
+        $home = (new HomeModel)->home();
         $categoryMap = [];
 
         foreach ($home['categories'] as $index => $name) {
@@ -91,14 +91,14 @@ class StorefrontSeeder extends Seeder
             ['store.locale', 'general', 'en', 'string', true],
             ['store.timezone', 'general', 'Africa/Addis_Ababa', 'string', true],
             ['store.description', 'general', 'Laptops, gaming rigs and the gear around them.', 'string', true],
+            ['store.shipping_fee', 'delivery', '250', 'number', true],
+            ['store.free_shipping_threshold', 'delivery', '10000', 'number', true],
+            ['store.tax_rate', 'tax', '0', 'number', true],
+            ['store.announcement', 'content', '', 'string', true],
+            ['store.opening_hours', 'contact', 'Mon–Sat, 9:00–19:00 EAT', 'string', true],
             ['store.address', 'contact', 'Addis Ababa, Ethiopia', 'string', true],
             ['store.phone', 'contact', '+251 00 000 0000', 'string', true],
             ['store.email', 'contact', 'hello@easytech.example', 'string', true],
-            ['store_name', 'general', 'Easy Tech Commerce', 'string', true],
-            ['store_email', 'contact', 'hello@easytech.example', 'string', true],
-            ['phone', 'contact', '+251 00 000 0000', 'string', true],
-            ['address', 'contact', 'Addis Ababa, Ethiopia', 'string', true],
-            ['currency', 'general', 'ETB', 'string', true],
         ];
 
         foreach ($settings as [$key, $group, $value, $type, $isPublic]) {
@@ -154,6 +154,35 @@ class StorefrontSeeder extends Seeder
                 'starts_at' => null,
                 'ends_at' => null,
             ]);
+        }
+
+        $pages = [
+            ['about', 'About Easy Tech', '<p>Easy Tech builds, tunes, and supports laptops, gaming PCs, and desk gear in Addis Ababa.</p>'],
+            ['shipping-returns', 'Shipping & Returns', '<p>Fast delivery across Addis Ababa and Ethiopia. Unused items in original packaging may be returned within 7 days.</p>'],
+            ['warranty', 'Warranty', '<p>Every laptop and custom rig includes a 12-month local hardware warranty serviced by our technicians.</p>'],
+            ['privacy', 'Privacy Policy', '<p>We collect only the details needed to fulfil orders and protect your account. Card details never touch Easy Tech servers.</p>'],
+            ['terms', 'Terms of Service', '<p>Prices, stock, and order totals are verified server-side at checkout.</p>'],
+        ];
+
+        foreach ($pages as [$slug, $title, $body]) {
+            \App\Models\CmsPage::query()->updateOrCreate(
+                ['slug' => $slug],
+                ['title' => $title, 'body' => $body, 'is_active' => true],
+            );
+        }
+
+        $zones = [
+            ['Addis Ababa Standard', 'Addis Ababa', 250.00, 10000.00, '1-2 business days', 1],
+            ['Regional Express', 'Adama', 450.00, 20000.00, '2-4 business days', 2],
+            ['Regional Express', 'Hawassa', 550.00, 25000.00, '3-5 business days', 3],
+            ['Regional Express', 'Bahir Dar', 600.00, 25000.00, '3-5 business days', 4],
+        ];
+
+        foreach ($zones as [$name, $city, $fee, $freeAt, $eta, $order]) {
+            \App\Models\DeliveryZone::query()->updateOrCreate(
+                ['name' => $name, 'city' => $city],
+                ['fee' => $fee, 'free_shipping_threshold' => $freeAt, 'estimated_days' => $eta, 'is_active' => true, 'sort_order' => $order],
+            );
         }
     }
 

@@ -24,6 +24,7 @@ class CartResource extends JsonResource
                 'product_id' => data_get($item, 'product_id'),
                 'product_name' => data_get($item, 'product_name'),
                 'product_slug' => data_get($item, 'product_slug'),
+                'image' => data_get($item, 'image'),
                 'product_variant_id' => data_get($item, 'product_variant_id'),
                 'variant_name' => data_get($item, 'variant_name'),
                 'sku' => data_get($item, 'sku'),

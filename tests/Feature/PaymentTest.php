@@ -17,7 +17,7 @@ class PaymentTest extends TestCase
     use CreatesCommerceData;
     use RefreshDatabase;
 
-    public function testDuplicateGatewayWebhookIsIdempotent(): void
+    public function test_duplicate_gateway_webhook_is_idempotent(): void
     {
         putenv('SANDBOX_WEBHOOK_SECRET=test-webhook-secret');
         putenv('PAYMENT_WEBHOOK_SECRET=test-webhook-secret');
@@ -71,7 +71,7 @@ class PaymentTest extends TestCase
         $this->assertTrue(in_array('paid', $statuses, true) || in_array('captured', $statuses, true));
     }
 
-    public function testFailedPaymentReleasesReservedStockAndMarksOrderFailed(): void
+    public function test_failed_payment_releases_reserved_stock_and_marks_order_failed(): void
     {
         $user = $this->customer();
         $product = $this->product(['price' => '500.00']);
@@ -109,7 +109,7 @@ class PaymentTest extends TestCase
         $this->assertTrue(InventoryMovement::where('inventory_id', $inventory->id)->exists());
     }
 
-    public function testSuccessfulConfirmationPaysOrderOnce(): void
+    public function test_successful_confirmation_pays_order_once(): void
     {
         $user = $this->customer();
         $product = $this->product(['price' => '500.00']);

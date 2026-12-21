@@ -19,6 +19,8 @@ class PaymentResource extends JsonResource
             'status_color' => data_get($this, 'status_color'),
             'amount' => data_get($this, 'amount'),
             'currency' => data_get($this, 'currency'),
+            'checkout_url' => data_get($this, 'checkout_url'),
+            'message' => data_get($this, 'message'),
             'paid_at' => data_get($this, 'paid_at'),
             'created_at' => data_get($this, 'created_at'),
             'duplicate' => data_get($this, 'duplicate', false),

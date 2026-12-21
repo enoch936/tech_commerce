@@ -19,7 +19,7 @@ class CheckoutTest extends TestCase
     use CreatesCommerceData;
     use RefreshDatabase;
 
-    public function testLastItemCannotBeOversoldByTwoCustomers(): void
+    public function test_last_item_cannot_be_oversold_by_two_customers(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00']);
@@ -32,8 +32,8 @@ class CheckoutTest extends TestCase
         $this->cartItem($firstCart, $product, $variant, 1);
         $this->cartItem($secondCart, $product, $variant, 1);
 
-        $firstPayload = $this->checkoutPayload(['cart_id' => $firstCart->id]);
-        $secondPayload = $this->checkoutPayload(['cart_id' => $secondCart->id]);
+        $firstPayload = $this->checkoutPayload();
+        $secondPayload = $this->checkoutPayload();
 
         Sanctum::actingAs($first, ['*']);
         $firstResponse = $this->postJson('/api/checkout/order', $firstPayload, $this->idempotencyHeaders((string) Str::uuid()));
@@ -50,7 +50,7 @@ class CheckoutTest extends TestCase
         $this->assertLessThanOrEqual(1, (int) $inventory->quantity + (int) $this->value($inventory, ['reserved', 'reserved_quantity'], 0));
     }
 
-    public function testCheckoutUsesRowLockingWhenRunningOnMySql(): void
+    public function test_checkout_uses_row_locking_when_running_on_my_sql(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
             $this->markTestSkipped('FOR UPDATE assertions require a MySQL connection.');
@@ -67,13 +67,13 @@ class CheckoutTest extends TestCase
         Sanctum::actingAs($user, ['*']);
 
         DB::connection()->enableQueryLog();
-        $this->postJson('/api/checkout/order', $this->checkoutPayload(['cart_id' => $cart->id]), $this->idempotencyHeaders((string) Str::uuid()));
+        $this->postJson('/api/checkout/order', $this->checkoutPayload(), $this->idempotencyHeaders((string) Str::uuid()));
 
         $queries = collect(DB::connection()->getQueryLog())->pluck('query')->implode(' ');
         $this->assertStringContainsString('for update', strtolower($queries));
     }
 
-    public function testClientSuppliedPricesAreIgnored(): void
+    public function test_client_supplied_prices_are_ignored(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00']);
@@ -105,13 +105,13 @@ class CheckoutTest extends TestCase
             $this->assertStringContainsString('500', $quoteBody);
         }
 
-        $order = $this->postJson('/api/checkout/order', array_merge($this->checkoutPayload(['cart_id' => $cart->id]), $tampered), $this->idempotencyHeaders((string) Str::uuid()));
+        $order = $this->postJson('/api/checkout/order', array_merge($this->checkoutPayload(), $tampered), $this->idempotencyHeaders((string) Str::uuid()));
         $this->assertContains($order->status(), [200, 201, 422]);
 
         $created = Order::where('user_id', $user->id)->first();
 
         if (! $created) {
-            $clean = $this->postJson('/api/checkout/order', $this->checkoutPayload(['cart_id' => $cart->id]), $this->idempotencyHeaders((string) Str::uuid()));
+            $clean = $this->postJson('/api/checkout/order', $this->checkoutPayload(), $this->idempotencyHeaders((string) Str::uuid()));
             $this->assertContains($clean->status(), [200, 201]);
             $created = Order::where('user_id', $user->id)->firstOrFail();
         }
@@ -122,7 +122,7 @@ class CheckoutTest extends TestCase
         $this->assertSame('500.00', (string) $this->value($line, ['unit_price', 'price']));
     }
 
-    public function testRefreshDuringCheckoutPreservesCartAndDoesNotDuplicateOrder(): void
+    public function test_refresh_during_checkout_preserves_cart_and_does_not_duplicate_order(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00']);
@@ -144,7 +144,7 @@ class CheckoutTest extends TestCase
         $cart = Cart::where('user_id', $user->id)->firstOrFail();
         $this->assertSame(1, CartItem::where('cart_id', $cart->id)->count());
 
-        $payload = $this->checkoutPayload(['cart_id' => $cart->id]);
+        $payload = $this->checkoutPayload();
         $key = (string) Str::uuid();
 
         $first = $this->postJson('/api/checkout/order', $payload, $this->idempotencyHeaders($key));
@@ -155,7 +155,7 @@ class CheckoutTest extends TestCase
         $this->assertSame(1, Order::count());
     }
 
-    public function testAdminAvailabilityChangeDuringActiveCartPreventsCheckout(): void
+    public function test_admin_availability_change_during_active_cart_prevents_checkout(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00']);
@@ -171,13 +171,13 @@ class CheckoutTest extends TestCase
 
         Sanctum::actingAs($user, ['*']);
 
-        $response = $this->postJson('/api/checkout/order', $this->checkoutPayload(['cart_id' => $cart->id]), $this->idempotencyHeaders((string) Str::uuid()));
+        $response = $this->postJson('/api/checkout/order', $this->checkoutPayload(), $this->idempotencyHeaders((string) Str::uuid()));
 
         $this->assertCheckoutRejected($response);
         $this->assertSame(0, Order::count());
     }
 
-    public function testUnavailableVariantPurchaseIsRejected(): void
+    public function test_unavailable_variant_purchase_is_rejected(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00', 'is_active' => false]);
@@ -196,12 +196,12 @@ class CheckoutTest extends TestCase
         ]);
         $this->assertContains($add->status(), [400, 409, 422]);
 
-        $checkout = $this->postJson('/api/checkout/order', $this->checkoutPayload(['cart_id' => $cart->id]), $this->idempotencyHeaders((string) Str::uuid()));
+        $checkout = $this->postJson('/api/checkout/order', $this->checkoutPayload(), $this->idempotencyHeaders((string) Str::uuid()));
         $this->assertCheckoutRejected($checkout);
         $this->assertSame(0, Order::count());
     }
 
-    public function testSuccessfulCheckoutCreatesOrderFromCart(): void
+    public function test_successful_checkout_creates_order_from_cart(): void
     {
         $product = $this->product(['price' => '500.00']);
         $variant = $this->variant($product, ['price' => '500.00']);
@@ -213,7 +213,7 @@ class CheckoutTest extends TestCase
 
         Sanctum::actingAs($user, ['*']);
 
-        $response = $this->postJson('/api/checkout/order', $this->checkoutPayload(['cart_id' => $cart->id]), $this->idempotencyHeaders((string) Str::uuid()));
+        $response = $this->postJson('/api/checkout/order', $this->checkoutPayload(), $this->idempotencyHeaders((string) Str::uuid()));
         $this->assertContains($response->status(), [200, 201]);
 
         $order = Order::where('user_id', $user->id)->firstOrFail();

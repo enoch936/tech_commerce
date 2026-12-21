@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Requests\Admin\UpdateInventoryRequest;
 use App\Models\Inventory;
+use App\Models\InventoryMovement;
 use App\Models\Product;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InventoryController extends AdminController
 {
@@ -13,44 +17,67 @@ class InventoryController extends AdminController
     {
         $this->authorize('viewAny', Product::class);
 
-        $query = Inventory::query();
+        $query = Inventory::query()->with(['product', 'variant']);
 
-        if (method_exists(Inventory::class, 'product')) {
-            $query->with('product');
-        }
-
-        if ($request->filled('q') && $this->hasColumn('inventories', 'product_id')) {
+        if ($request->filled('q')) {
             $term = '%'.$request->string('q')->toString().'%';
-            $productIds = Product::where('name', 'like', $term)->pluck('id');
-            $query->whereIn('product_id', $productIds);
+            $query->where(function ($inner) use ($term): void {
+                $inner->where('sku', 'like', $term)
+                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $term));
+            });
         }
 
-        $inventories = $query
-            ->when($this->hasColumn('inventories', 'created_at'), fn ($query) => $query->latest())
-            ->paginate(20)
-            ->withQueryString();
+        $tab = $request->string('tab')->toString();
+        if ($tab === 'low') {
+            $query->whereColumn('quantity', '<=', 'low_stock_threshold');
+        }
 
-        return view('admin.inventory.index', compact('inventories'));
+        $inventories = $query->orderBy('quantity')->paginate(20)->withQueryString();
+        $movements = InventoryMovement::query()->with(['inventory.product', 'user'])->latest()->limit(25)->get();
+
+        return view('admin.inventory.index', compact('inventories', 'movements', 'tab'));
     }
 
-    public function update(UpdateInventoryRequest $request, Inventory $inventory)
+    public function update(UpdateInventoryRequest $request, Inventory $inventory): RedirectResponse
     {
-        $this->authorize('update', new Product());
+        $this->authorize('update', new Product);
 
-        $data = [];
+        $data = $request->validated();
 
-        if ($request->has('quantity')) {
-            $data['quantity'] = (int) $request->input('quantity');
-        }
+        DB::transaction(function () use ($inventory, $data): void {
+            $locked = Inventory::query()->lockForUpdate()->findOrFail($inventory->id);
+            $before = (int) $locked->quantity;
+            $after = (int) $data['quantity'];
+            $threshold = isset($data['low_stock_threshold']) ? (int) $data['low_stock_threshold'] : (int) $locked->low_stock_threshold;
 
-        if ($request->has('low_stock_threshold') && $this->hasColumn('inventories', 'low_stock_threshold')) {
-            $data['low_stock_threshold'] = (int) $request->input('low_stock_threshold');
-        }
+            $locked->update([
+                'quantity' => $after,
+                'low_stock_threshold' => $threshold,
+            ]);
 
-        if ($data !== []) {
-            $inventory->update($data);
-        }
+            if ($locked->product_variant_id === null && $locked->product) {
+                $locked->product->update([
+                    'stock_quantity' => $after,
+                    'low_stock_threshold' => $threshold,
+                    'is_in_stock' => $after > 0,
+                ]);
+            }
 
-        return redirect()->route('admin.inventory.index')->with('success', 'Inventory updated successfully.');
+            InventoryMovement::query()->create([
+                'inventory_id' => $locked->id,
+                'user_id' => Auth::id(),
+                'type' => 'adjustment',
+                'quantity' => abs($after - $before),
+                'quantity_before' => $before,
+                'quantity_after' => $after,
+                'reference_type' => 'admin',
+                'reference_id' => Auth::id(),
+                'note' => trim((string) ($data['reason'] ?? 'Manual stock adjustment')),
+            ]);
+
+            $this->audit('inventory_adjusted', $locked, ['quantity' => $before], ['quantity' => $after, 'reason' => $data['reason'] ?? null]);
+        });
+
+        return redirect()->route('admin.inventory.index')->with('success', 'Inventory adjusted and logged.');
     }
 }

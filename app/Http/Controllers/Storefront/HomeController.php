@@ -8,9 +8,7 @@ use Illuminate\Contracts\View\View;
 
 class HomeController extends Controller
 {
-    public function __construct(private readonly HomePresenter $presenter)
-    {
-    }
+    public function __construct(private readonly HomePresenter $presenter) {}
 
     public function index(): View
     {

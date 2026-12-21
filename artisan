@@ -2,6 +2,9 @@
 
 use Illuminate\Contracts\Console\Kernel;
 
+require_once __DIR__.'/app/Support/PhpVersionGuard.php';
+\App\Support\PhpVersionGuard::enforceFromGlobals();
+
 require __DIR__.'/bootstrap/autoload.php';
 
 $app = require_once __DIR__.'/bootstrap/app.php';

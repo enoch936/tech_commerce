@@ -14,7 +14,5 @@ class PaymentConfirmed
     use InteractsWithSockets;
     use SerializesModels;
 
-    public function __construct(public readonly Order $order, public readonly Payment $payment)
-    {
-    }
+    public function __construct(public readonly Order $order, public readonly Payment $payment) {}
 }

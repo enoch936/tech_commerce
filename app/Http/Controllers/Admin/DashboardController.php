@@ -2,19 +2,146 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends AdminController
 {
     public function index(Request $request)
     {
         $this->authorize('viewAny', Product::class);
+
+        $range = (string) $request->query('range', '30d');
+        [$start, $end, $prevStart, $prevEnd, $rangeLabel] = $this->resolveRange($range, $request);
+
+        $cacheKey = 'admin_dashboard:'.md5($range.'|'.$start->toDateString().'|'.$end->toDateString());
+        $stats = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($start, $end, $prevStart, $prevEnd): array {
+            $paidStatuses = ['paid', 'processing', 'shipped', 'delivered'];
+
+            $currentPaid = Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->whereBetween('created_at', [$start, $end]);
+            $prevPaid = Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->whereBetween('created_at', [$prevStart, $prevEnd]);
+
+            $grossSales = (float) (clone $currentPaid)->sum('grand_total');
+            $prevGross = (float) (clone $prevPaid)->sum('grand_total');
+            $discounts = (float) (clone $currentPaid)->sum('discount_total');
+            $shipping = (float) (clone $currentPaid)->sum('shipping_total');
+            $tax = (float) (clone $currentPaid)->sum('tax_total');
+            $refunds = (float) Refund::query()->whereBetween('created_at', [$start, $end])->sum('amount');
+            $netRevenue = max(0.0, $grossSales - $refunds);
+            $paidCount = (clone $currentPaid)->count();
+            $ordersCount = Order::query()->whereBetween('created_at', [$start, $end])->count();
+            $prevOrdersCount = Order::query()->whereBetween('created_at', [$prevStart, $prevEnd])->count();
+            $aov = $paidCount > 0 ? round($grossSales / $paidCount, 2) : 0.0;
+            $newCustomers = User::query()->whereBetween('created_at', [$start, $end])->count();
+
+            $todayRevenue = (float) Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->whereDate('created_at', now()->toDateString())
+                ->sum('grand_total');
+            $monthRevenue = (float) Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->whereYear('created_at', now()->year)
+                ->whereMonth('created_at', now()->month)
+                ->sum('grand_total');
+            $totalRevenue = (float) Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->sum('grand_total');
+
+            $ordersByStatus = Order::query()
+                ->select('status', DB::raw('COUNT(*) as aggregate'))
+                ->groupBy('status')
+                ->pluck('aggregate', 'status')
+                ->all();
+
+            $paymentSplit = Payment::query()
+                ->select('payment_gateway', DB::raw('COUNT(*) as aggregate'))
+                ->groupBy('payment_gateway')
+                ->pluck('aggregate', 'payment_gateway')
+                ->all();
+
+            $salesByCategory = OrderItem::query()
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->join('products', 'products.id', '=', 'order_items.product_id')
+                ->join('categories', 'categories.id', '=', 'products.category_id')
+                ->whereIn('orders.status', $paidStatuses)
+                ->whereBetween('orders.created_at', [$start, $end])
+                ->select('categories.name as category', DB::raw('SUM(order_items.line_total) as total'))
+                ->groupBy('categories.name')
+                ->orderByDesc('total')
+                ->limit(6)
+                ->get()
+                ->all();
+
+            $topProducts = OrderItem::query()
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->whereIn('orders.status', $paidStatuses)
+                ->whereBetween('orders.created_at', [$start, $end])
+                ->select('order_items.product_name', DB::raw('SUM(order_items.quantity) as units'), DB::raw('SUM(order_items.line_total) as revenue'))
+                ->groupBy('order_items.product_name')
+                ->orderByDesc('revenue')
+                ->limit(5)
+                ->get()
+                ->all();
+
+            $dailySeries = [];
+            $cursor = $start->copy()->startOfDay();
+            $endDay = $end->copy()->startOfDay();
+            while ($cursor->lte($endDay)) {
+                $key = $cursor->toDateString();
+                $dailySeries[$key] = 0.0;
+                $cursor->addDay();
+            }
+
+            $rows = Order::query()
+                ->whereIn('status', $paidStatuses)
+                ->whereBetween('created_at', [$start, $end])
+                ->get(['created_at', 'grand_total']);
+
+            foreach ($rows as $row) {
+                $day = optional($row->created_at)->toDateString();
+                if ($day && array_key_exists($day, $dailySeries)) {
+                    $dailySeries[$day] = round($dailySeries[$day] + (float) $row->grand_total, 2);
+                }
+            }
+
+            return [
+                'gross_sales' => round($grossSales, 2),
+                'gross_delta' => $this->percentChange($grossSales, $prevGross),
+                'net_revenue' => round($netRevenue, 2),
+                'discounts' => round($discounts, 2),
+                'shipping' => round($shipping, 2),
+                'tax' => round($tax, 2),
+                'refunds' => round($refunds, 2),
+                'orders_count' => $ordersCount,
+                'orders_delta' => $this->percentChange((float) $ordersCount, (float) $prevOrdersCount),
+                'aov' => $aov,
+                'new_customers' => $newCustomers,
+                'revenue_today' => round($todayRevenue, 2),
+                'revenue_month' => round($monthRevenue, 2),
+                'revenue_total' => round($totalRevenue, 2),
+                'orders_by_status' => $ordersByStatus,
+                'payment_split' => $paymentSplit,
+                'sales_by_category' => $salesByCategory,
+                'top_products' => $topProducts,
+                'daily_labels' => array_keys($dailySeries),
+                'daily_values' => array_values($dailySeries),
+            ];
+        });
 
         $counts = [
             'products' => Product::count(),
@@ -23,66 +150,82 @@ class DashboardController extends AdminController
             'users' => User::count(),
         ];
 
-        $revenue = $this->revenue();
-        $recentOrders = Order::query()
-            ->when($this->hasColumn('orders', 'created_at'), fn ($query) => $query->latest())
-            ->limit(5)
+        $recentOrders = Order::query()->latest()->limit(6)->get();
+        $lowStock = Inventory::query()
+            ->with('product')
+            ->whereColumn('quantity', '<=', 'low_stock_threshold')
+            ->orderBy('quantity')
+            ->limit(6)
             ->get();
-        $lowStock = $this->lowStock();
+        $pendingPayments = Payment::query()->with('order')->where('status', 'pending')->latest()->limit(5)->get();
+        $failedPayments = Payment::query()->with('order')->where('status', 'failed')->latest()->limit(5)->get();
+        $recentActivity = AuditLog::query()->with('user')->latest()->limit(8)->get();
 
-        return view('admin.dashboard', compact('counts', 'revenue', 'recentOrders', 'lowStock'));
+        return view('admin.dashboard', [
+            'range' => $range,
+            'rangeLabel' => $rangeLabel,
+            'start' => $start->toDateString(),
+            'end' => $end->toDateString(),
+            'counts' => $counts,
+            'stats' => $stats,
+            'recentOrders' => $recentOrders,
+            'lowStock' => $lowStock,
+            'pendingPayments' => $pendingPayments,
+            'failedPayments' => $failedPayments,
+            'recentActivity' => $recentActivity,
+            'badges' => self::sidebarBadges(),
+        ]);
     }
 
-    private function revenue(): float
+    /**
+     * @return array{0: Carbon, 1: Carbon, 2: Carbon, 3: Carbon, 4: string}
+     */
+    private function resolveRange(string $range, Request $request): array
     {
-        if (! $this->hasColumn('orders', 'total')) {
-            return 0;
-        }
+        $end = now()->endOfDay();
 
-        $query = Order::query();
-
-        if ($this->hasColumn('orders', 'status')) {
-            $query->whereIn('status', ['paid', 'processing', 'shipped', 'completed', 'delivered']);
-        } elseif ($this->hasColumn('orders', 'payment_status')) {
-            $query->where('payment_status', 'paid');
-        }
-
-        return (float) $query->sum('total');
+        return match ($range) {
+            'today' => [now()->startOfDay(), $end, now()->subDay()->startOfDay(), now()->subDay()->endOfDay(), 'Today'],
+            '7d' => [now()->subDays(6)->startOfDay(), $end, now()->subDays(13)->startOfDay(), now()->subDays(7)->endOfDay(), 'Last 7 days'],
+            'month' => [now()->startOfMonth(), $end, now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth(), 'This month'],
+            'custom' => $this->customRange($request),
+            default => [now()->subDays(29)->startOfDay(), $end, now()->subDays(59)->startOfDay(), now()->subDays(30)->endOfDay(), 'Last 30 days'],
+        };
     }
 
-    private function lowStock()
+    /**
+     * @return array{0: Carbon, 1: Carbon, 2: Carbon, 3: Carbon, 4: string}
+     */
+    private function customRange(Request $request): array
     {
-        $items = collect();
+        $from = $request->query('from');
+        $to = $request->query('to');
 
-        if (Schema::hasTable('inventories')) {
-            $query = Inventory::query();
-
-            if (method_exists(Inventory::class, 'product')) {
-                $query->with('product');
-            }
-
-            foreach ($query->get() as $inventory) {
-                $quantity = (float) data_get($inventory, 'quantity', 0);
-                $threshold = (float) (data_get($inventory, 'low_stock_threshold') ?? 5);
-
-                if ($quantity <= $threshold) {
-                    $items->push([
-                        'name' => data_get($inventory, 'product.name') ?: ('Product #'.data_get($inventory, 'product_id', '')),
-                        'quantity' => $quantity,
-                    ]);
-                }
-            }
+        try {
+            $start = is_string($from) && $from !== '' ? Carbon::parse($from)->startOfDay() : now()->subDays(29)->startOfDay();
+            $end = is_string($to) && $to !== '' ? Carbon::parse($to)->endOfDay() : now()->endOfDay();
+        } catch (\Throwable) {
+            $start = now()->subDays(29)->startOfDay();
+            $end = now()->endOfDay();
         }
 
-        if ($items->isEmpty() && $this->hasColumn('products', 'stock')) {
-            foreach (Product::where('stock', '<=', 5)->limit(5)->get() as $product) {
-                $items->push([
-                    'name' => data_get($product, 'name') ?: ('Product #'.data_get($product, 'id', '')),
-                    'quantity' => (float) data_get($product, 'stock', 0),
-                ]);
-            }
+        if ($start->gt($end)) {
+            [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
         }
 
-        return $items->take(5)->values();
+        $days = max(1, (int) $start->diffInDays($end) + 1);
+        $prevEnd = $start->copy()->subDay()->endOfDay();
+        $prevStart = $prevEnd->copy()->subDays($days - 1)->startOfDay();
+
+        return [$start, $end, $prevStart, $prevEnd, $start->format('M j').' – '.$end->format('M j')];
+    }
+
+    private function percentChange(float $current, float $previous): float
+    {
+        if ($previous <= 0.0) {
+            return $current > 0.0 ? 100.0 : 0.0;
+        }
+
+        return round((($current - $previous) / $previous) * 100, 1);
     }
 }

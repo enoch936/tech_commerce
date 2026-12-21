@@ -39,7 +39,7 @@ trait CreatesCommerceData
 
         foreach ($candidates as $key) {
             if (array_key_exists($key, $attributes)) {
-                return $attributes[$key];
+                return $model->getAttribute($key);
             }
         }
 
@@ -48,7 +48,7 @@ trait CreatesCommerceData
 
     protected function customer(array $attributes = []): User
     {
-        $user = new User();
+        $user = new User;
         $user->fill($this->columns($user, array_merge([
             'name' => 'Test Customer '.Str::random(5),
             'email' => 'customer-'.Str::lower(Str::random(10)).'@example.test',
@@ -78,7 +78,7 @@ trait CreatesCommerceData
 
     protected function category(array $attributes = []): Category
     {
-        $category = new Category();
+        $category = new Category;
         $category->fill($this->columns($category, array_merge([
             'name' => 'Laptops '.Str::random(4),
             'slug' => 'laptops-'.Str::lower(Str::random(8)),
@@ -91,7 +91,7 @@ trait CreatesCommerceData
 
     protected function product(array $attributes = []): Product
     {
-        $product = new Product();
+        $product = new Product;
         $product->fill($this->columns($product, array_merge([
             'category_id' => $this->category()->id,
             'name' => 'Test Product '.Str::random(5),
@@ -110,7 +110,7 @@ trait CreatesCommerceData
 
     protected function variant(Product $product, array $attributes = []): ProductVariant
     {
-        $variant = new ProductVariant();
+        $variant = new ProductVariant;
         $variant->fill($this->columns($variant, array_merge([
             'product_id' => $product->id,
             'name' => 'Default',
@@ -132,7 +132,7 @@ trait CreatesCommerceData
         array $attributes = []
     ): Inventory {
         $reserved = (int) ($attributes['reserved'] ?? $attributes['reserved_quantity'] ?? 0);
-        $inventory = new Inventory();
+        $inventory = new Inventory;
         $inventory->fill($this->columns($inventory, array_merge([
             'product_id' => $product->id,
             'product_variant_id' => $variant?->id,
@@ -151,7 +151,7 @@ trait CreatesCommerceData
     protected function cart(?User $user = null, array $attributes = []): Cart
     {
         $token = 'cart-'.Str::lower(Str::random(16));
-        $cart = new Cart();
+        $cart = new Cart;
         $cart->fill($this->columns($cart, array_merge([
             'user_id' => $user?->id,
             'session_id' => $user ? null : $token,
@@ -172,7 +172,7 @@ trait CreatesCommerceData
         ?string $unitPrice = null
     ): CartItem {
         $price = $unitPrice ?? (string) ($variant?->price ?? $product->price);
-        $item = new CartItem();
+        $item = new CartItem;
         $item->fill($this->columns($item, [
             'cart_id' => $cart->id,
             'product_id' => $product->id,
@@ -192,7 +192,7 @@ trait CreatesCommerceData
 
     protected function order(User $user, array $attributes = []): Order
     {
-        $order = new Order();
+        $order = new Order;
         $order->fill($this->columns($order, array_merge([
             'order_number' => 'ET-'.Str::upper(Str::random(10)),
             'user_id' => $user->id,
@@ -215,7 +215,7 @@ trait CreatesCommerceData
     protected function orderItem(Order $order, Product $product, ?ProductVariant $variant = null, int $quantity = 1): OrderItem
     {
         $price = (string) ($variant?->price ?? $product->price);
-        $item = new OrderItem();
+        $item = new OrderItem;
         $item->fill($this->columns($item, [
             'order_id' => $order->id,
             'product_id' => $product->id,
@@ -238,7 +238,7 @@ trait CreatesCommerceData
     protected function payment(Order $order, array $attributes = []): Payment
     {
         $reference = (string) ($attributes['gateway_reference'] ?? $attributes['reference'] ?? 'REF-'.Str::upper(Str::random(8)));
-        $payment = new Payment();
+        $payment = new Payment;
         $payment->fill($this->columns($payment, array_merge([
             'order_id' => $order->id,
             'user_id' => $order->user_id,

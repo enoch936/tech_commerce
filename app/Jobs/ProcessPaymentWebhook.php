@@ -10,6 +10,10 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Only dispatched after signature, timestamp, and raw body verification has passed.
+ * Never queue unverified webhook payloads.
+ */
 class ProcessPaymentWebhook implements ShouldQueue
 {
     use Dispatchable;
@@ -19,27 +23,12 @@ class ProcessPaymentWebhook implements ShouldQueue
 
     public function __construct(
         public readonly string $gateway,
-        public readonly array $payload = [],
-        public readonly string $signature = '',
-        public readonly string $timestamp = '',
-        public readonly string $rawBody = '',
-    ) {
-    }
+        public readonly array $verifiedPayload,
+    ) {}
 
     public function handle(PaymentService $payments): void
     {
-        $path = '/api/webhooks/'.$this->gateway;
-        $body = $this->rawBody !== '' ? $this->rawBody : json_encode($this->payload);
-        $server = [
-            'REQUEST_METHOD' => 'POST',
-            'REQUEST_URI' => $path,
-            'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_PAYMENT_SIGNATURE' => $this->signature,
-            'HTTP_X_PAYMENT_TIMESTAMP' => $this->timestamp,
-        ];
-
-        $request = Request::create($path, 'POST', [], [], [], $server, $body);
-
-        $payments->handleWebhook($this->gateway, $request);
+        $request = Request::create('/api/webhooks/'.$this->gateway, 'POST');
+        $payments->handleWebhook($this->gateway, $request, $this->verifiedPayload);
     }
 }

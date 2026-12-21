@@ -5,25 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Requests\Admin\StoreBannerRequest;
 use App\Http\Requests\Admin\UpdateBannerRequest;
 use App\Models\Banner;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class BannerController extends AdminController
 {
-    private const FIELDS = ['title', 'subtitle', 'image', 'link', 'sort_order'];
-    private const BOOLEANS = ['is_active'];
-
     public function index(Request $request)
     {
         $this->authorize('viewAny', Banner::class);
 
-        $query = Banner::query();
-
-        if ($request->filled('q')) {
-            $query->where('title', 'like', '%'.$request->string('q')->toString().'%');
-        }
-
-        $banners = $query
-            ->when($this->hasColumn('banners', 'sort_order'), fn ($query) => $query->orderBy('sort_order'))
+        $banners = Banner::query()
+            ->when($request->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$request->string('q')->toString().'%'))
+            ->orderBy('sort_order')
             ->paginate(15)
             ->withQueryString();
 
@@ -34,41 +27,75 @@ class BannerController extends AdminController
     {
         $this->authorize('create', Banner::class);
 
-        return view('admin.banners.create', ['banner' => new Banner()]);
+        return view('admin.banners.create', ['banner' => new Banner(['is_active' => true, 'placement' => 'home_hero', 'sort_order' => 0])]);
     }
 
-    public function store(StoreBannerRequest $request)
+    public function store(StoreBannerRequest $request): RedirectResponse
     {
         $this->authorize('create', Banner::class);
+        $data = $request->validated();
 
-        Banner::create($this->attributes($request, 'banners', self::FIELDS, self::BOOLEANS));
+        $banner = Banner::query()->create([
+            'title' => trim($data['title']),
+            'subtitle' => $data['subtitle'] ?? null,
+            'image_url' => $data['image_url'] ?? null,
+            'mobile_image_url' => $data['mobile_image_url'] ?? null,
+            'link_url' => $data['link_url'] ?? null,
+            'button_text' => $data['button_text'] ?? null,
+            'placement' => $data['placement'] ?? 'home_hero',
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'starts_at' => $data['starts_at'] ?? null,
+            'ends_at' => $data['ends_at'] ?? null,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('banner_created', $banner, null, ['title' => $banner->title]);
 
         return redirect()->route('admin.banners.index')->with('success', 'Banner created successfully.');
     }
 
     public function edit(mixed $banner)
     {
+        /** @var Banner $banner */
         $banner = $this->resolve(Banner::class, $banner);
         $this->authorize('update', $banner);
 
         return view('admin.banners.edit', compact('banner'));
     }
 
-    public function update(UpdateBannerRequest $request, mixed $banner)
+    public function update(UpdateBannerRequest $request, mixed $banner): RedirectResponse
     {
+        /** @var Banner $banner */
         $banner = $this->resolve(Banner::class, $banner);
         $this->authorize('update', $banner);
+        $data = $request->validated();
 
-        $banner->update($this->attributes($request, 'banners', self::FIELDS, self::BOOLEANS));
+        $banner->update([
+            'title' => trim($data['title']),
+            'subtitle' => $data['subtitle'] ?? null,
+            'image_url' => $data['image_url'] ?? null,
+            'mobile_image_url' => $data['mobile_image_url'] ?? null,
+            'link_url' => $data['link_url'] ?? null,
+            'button_text' => $data['button_text'] ?? null,
+            'placement' => $data['placement'] ?? 'home_hero',
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'starts_at' => $data['starts_at'] ?? null,
+            'ends_at' => $data['ends_at'] ?? null,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $this->audit('banner_updated', $banner, null, ['title' => $banner->title]);
 
         return redirect()->route('admin.banners.index')->with('success', 'Banner updated successfully.');
     }
 
-    public function destroy(mixed $banner)
+    public function destroy(mixed $banner): RedirectResponse
     {
+        /** @var Banner $banner */
         $banner = $this->resolve(Banner::class, $banner);
         $this->authorize('delete', $banner);
 
+        $this->audit('banner_deleted', $banner, ['title' => $banner->title], null);
         $banner->delete();
 
         return redirect()->route('admin.banners.index')->with('success', 'Banner deleted successfully.');

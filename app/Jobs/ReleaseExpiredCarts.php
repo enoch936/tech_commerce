@@ -16,9 +16,7 @@ class ReleaseExpiredCarts implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public function __construct(public readonly int $minutes = 60)
-    {
-    }
+    public function __construct(public readonly int $minutes = 60) {}
 
     public function handle(CartRepository $carts): void
     {

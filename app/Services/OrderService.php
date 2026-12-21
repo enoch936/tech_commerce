@@ -7,7 +7,8 @@ use App\Exceptions\CheckoutException;
 use App\Models\Order;
 use App\Repositories\OrderRepository;
 use App\Repositories\PaymentRepository;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Support\OrderStateMachine;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -17,8 +18,8 @@ class OrderService
         private readonly OrderRepository $orders,
         private readonly PaymentRepository $payments,
         private readonly InventoryService $inventory,
-    ) {
-    }
+        private readonly ?AuditLogger $audit = null,
+    ) {}
 
     public function generateOrderNumber(): string
     {
@@ -54,26 +55,105 @@ class OrderService
         return $order;
     }
 
-    public function markStatus(Order $order, OrderStatus $status, ?string $note = null): Order
+    public function track(string $orderNumber, string $email): array
+    {
+        $normalizedNumber = strtoupper(trim($orderNumber));
+        $normalizedEmail = strtolower(trim($email));
+        $order = $this->orders->findByNumber($normalizedNumber);
+
+        if (! $order) {
+            throw new CheckoutException('Order not found.', 404);
+        }
+
+        $storedEmail = strtolower(trim((string) data_get($order, 'customer_email', '')));
+
+        if ($storedEmail === '' || ! hash_equals($storedEmail, $normalizedEmail)) {
+            throw new CheckoutException('Order not found.', 404);
+        }
+
+        return $this->present($order);
+    }
+
+    public function markStatus(Order $order, OrderStatus $status, ?string $note = null, ?int $actorId = null): Order
     {
         $previous = OrderStatus::tryFrom((string) data_get($order, 'status', '')) ?? OrderStatus::Pending;
+
+        if (! OrderStateMachine::canTransition($previous, $status)) {
+            throw new CheckoutException("Cannot transition order from [{$previous->value}] to [{$status->value}].", 422);
+        }
+
         $attributes = ['status' => $status->value];
 
         if ($status === OrderStatus::Paid) {
             $attributes['payment_status'] = 'paid';
-            $attributes['paid_at'] = now();
+            $attributes['paid_at'] = $order->paid_at ?: now();
         } elseif ($status === OrderStatus::Failed) {
             $attributes['payment_status'] = 'failed';
         } elseif ($status === OrderStatus::Refunded) {
             $attributes['payment_status'] = 'refunded';
         } elseif ($status === OrderStatus::Cancelled) {
             $attributes['cancelled_at'] = now();
+        } elseif ($status === OrderStatus::Shipped) {
+            $attributes['fulfillment_status'] = 'shipped';
+        } elseif ($status === OrderStatus::Delivered) {
+            $attributes['fulfillment_status'] = 'delivered';
+        } elseif ($status === OrderStatus::Processing) {
+            $attributes['fulfillment_status'] = 'processing';
         }
 
         $order = $this->orders->update($order, $attributes);
-        $this->history($order, $previous, $status, $note);
+
+        if ($previous !== $status || ($note !== null && $note !== '')) {
+            $this->history($order, $previous, $status, $note, $actorId);
+        }
 
         return $order;
+    }
+
+    /**
+     * Admin-facing state transition strictly governed by OrderStateMachine,
+     * transactional stock release/restock, status history, and audit log.
+     */
+    public function transitionStatus(Order $order, OrderStatus $target, ?string $note = null, ?int $actorId = null): Order
+    {
+        return DB::transaction(function () use ($order, $target, $note, $actorId): Order {
+            $locked = $this->orders->lock((int) data_get($order, 'id', 0)) ?? $order;
+            $previous = OrderStatus::tryFrom((string) data_get($locked, 'status', '')) ?? OrderStatus::Pending;
+
+            if ($previous === $target) {
+                return $locked;
+            }
+
+            if (! OrderStateMachine::canTransition($previous, $target)) {
+                throw new CheckoutException("Cannot transition order from [{$previous->value}] to [{$target->value}].", 422);
+            }
+
+            $reference = 'ADM-'.strtoupper((string) data_get($locked, 'order_number', (string) $locked->id));
+
+            if ($target === OrderStatus::Cancelled) {
+                if (in_array($previous, [OrderStatus::Pending, OrderStatus::Failed], true)) {
+                    $this->releaseStock($locked, $reference);
+                } elseif (in_array($previous, [OrderStatus::Paid, OrderStatus::Processing], true)) {
+                    $this->restockOrder($locked, $reference);
+                }
+            } elseif ($target === OrderStatus::Paid && in_array($previous, [OrderStatus::Pending, OrderStatus::Failed], true)) {
+                $this->captureStock($locked, $reference);
+            } elseif ($target === OrderStatus::Refunded && in_array($previous, [OrderStatus::Paid, OrderStatus::Processing, OrderStatus::Shipped, OrderStatus::Delivered], true)) {
+                $this->restockOrder($locked, $reference);
+            }
+
+            $updated = $this->markStatus($locked, $target, $note ?: "Status changed to {$target->label()}.", $actorId);
+
+            $this->audit?->record(
+                'order_status_changed',
+                $updated,
+                ['status' => $previous->value, 'payment_status' => data_get($locked, 'payment_status')],
+                ['status' => $target->value, 'payment_status' => data_get($updated, 'payment_status'), 'note' => $note],
+                $actorId,
+            );
+
+            return $updated;
+        });
     }
 
     public function cancel(int $userId, int $orderId): array
@@ -97,7 +177,7 @@ class OrderService
                 'status' => OrderStatus::Cancelled->value,
                 'cancelled_at' => now(),
             ]);
-            $this->history($order, $status, OrderStatus::Cancelled, 'Cancelled by customer.');
+            $this->history($order, $status, OrderStatus::Cancelled, 'Cancelled by customer.', $userId);
 
             return $this->present($order);
         });
@@ -119,6 +199,18 @@ class OrderService
     {
         foreach ($this->orders->items((int) data_get($order, 'id', 0)) as $item) {
             $this->inventory->capture(
+                (int) data_get($item, 'product_id', 0),
+                data_get($item, 'product_variant_id') ? (int) data_get($item, 'product_variant_id') : null,
+                (int) data_get($item, 'quantity', 0),
+                $reference,
+            );
+        }
+    }
+
+    public function restockOrder(Order $order, string $reference): void
+    {
+        foreach ($this->orders->items((int) data_get($order, 'id', 0)) as $item) {
+            $this->inventory->restock(
                 (int) data_get($item, 'product_id', 0),
                 data_get($item, 'product_variant_id') ? (int) data_get($item, 'product_variant_id') : null,
                 (int) data_get($item, 'quantity', 0),
@@ -184,13 +276,14 @@ class OrderService
         ];
     }
 
-    private function history(Order $order, OrderStatus $from, OrderStatus $to, ?string $note): void
+    private function history(Order $order, OrderStatus $from, OrderStatus $to, ?string $note, ?int $actorId = null): void
     {
         $this->orders->addStatusHistory([
             'order_id' => data_get($order, 'id'),
             'from_status' => $from->value,
             'to_status' => $to->value,
             'note' => $note,
+            'changed_by' => $actorId,
         ]);
     }
 }

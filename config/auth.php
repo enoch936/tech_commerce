@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\User;
+
 return [
     'defaults' => [
         'guard' => 'web',
@@ -18,7 +20,7 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
-            'model' => App\Models\User::class,
+            'model' => User::class,
         ],
     ],
     'passwords' => [
@@ -30,4 +32,7 @@ return [
         ],
     ],
     'password_timeout' => 10800,
+    'check_breached_passwords' => (bool) env('AUTH_CHECK_BREACHED_PASSWORDS', false),
+    'lockout_max_attempts' => (int) env('AUTH_LOCKOUT_MAX_ATTEMPTS', 5),
+    'lockout_decay_seconds' => (int) env('AUTH_LOCKOUT_DECAY_SECONDS', 900),
 ];

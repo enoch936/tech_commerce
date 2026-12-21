@@ -21,9 +21,19 @@ abstract class ApiController extends Controller
 
     protected function guestToken(Request $request): ?string
     {
-        $token = $request->header('X-Cart-Token') ?: $request->cookie('cart_token');
+        $token = $request->cookie('cart_token') ?: $request->header('X-Cart-Token');
 
-        return is_string($token) && $token !== '' ? $token : null;
+        if (! is_string($token)) {
+            return null;
+        }
+
+        $token = trim($token);
+
+        if ($token === '' || strlen($token) > 128) {
+            return null;
+        }
+
+        return $token;
     }
 
     protected function userId(Request $request): ?int
@@ -36,10 +46,63 @@ abstract class ApiController extends Controller
     protected function withCartToken(JsonResponse $response, ?string $token): JsonResponse
     {
         if ($token !== null && $token !== '') {
+            $secure = (bool) (config('session.secure') ?? app()->isProduction());
             $response->headers->set('X-Cart-Token', $token);
-            $response->withCookie(cookie('cart_token', $token, 60 * 24 * 30, null, null, false, false));
+            $response->withCookie(cookie(
+                name: 'cart_token',
+                value: $token,
+                minutes: 60 * 24 * 30,
+                path: '/',
+                domain: config('session.domain'),
+                secure: $secure,
+                httpOnly: true,
+                raw: false,
+                sameSite: 'lax',
+            ));
         }
 
         return $response;
+    }
+
+    protected function makeOrderToken(int $orderId, int $ttlSeconds = 3600): string
+    {
+        $expires = time() + $ttlSeconds;
+        $payload = $orderId.'.'.$expires;
+        $signature = hash_hmac('sha256', $payload, (string) config('app.key'));
+
+        return base64_encode($payload.'.'.$signature);
+    }
+
+    protected function verifyOrderToken(?string $token, int $orderId): bool
+    {
+        if (! is_string($token) || $token === '' || strlen($token) > 256) {
+            return false;
+        }
+
+        $decoded = base64_decode($token, true);
+
+        if (! is_string($decoded)) {
+            return false;
+        }
+
+        $parts = explode('.', $decoded);
+
+        if (count($parts) !== 3) {
+            return false;
+        }
+
+        [$tokenOrderId, $expires, $signature] = $parts;
+
+        if (! ctype_digit($tokenOrderId) || ! ctype_digit($expires)) {
+            return false;
+        }
+
+        if ((int) $tokenOrderId !== $orderId || (int) $expires < time()) {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $tokenOrderId.'.'.$expires, (string) config('app.key'));
+
+        return hash_equals($expected, $signature);
     }
 }
