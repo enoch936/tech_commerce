@@ -29,3 +29,5 @@ Thumbs.db
 /.phpunit.cache
 /database/*.sqlite
 /tmp_*.php
+
+/.github/
