@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\SaveCmsPageRequest;
 use App\Models\CmsPage;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 class CmsPageController extends AdminController
 {
@@ -33,18 +33,11 @@ class CmsPageController extends AdminController
         return view('admin.pages.index', compact('pages'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SaveCmsPageRequest $request): RedirectResponse
     {
         $this->authorize('create', CmsPage::class);
 
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', 'unique:cms_pages,slug'],
-            'body' => ['nullable', 'string', 'max:100000'],
-            'meta_title' => ['nullable', 'string', 'max:255'],
-            'meta_description' => ['nullable', 'string', 'max:500'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $page = CmsPage::query()->create([
             'title' => trim($data['title']),
@@ -60,18 +53,11 @@ class CmsPageController extends AdminController
         return back()->with('success', 'Page created.');
     }
 
-    public function update(Request $request, CmsPage $page): RedirectResponse
+    public function update(SaveCmsPageRequest $request, CmsPage $page): RedirectResponse
     {
         $this->authorize('update', $page);
 
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['required', 'string', 'max:255', Rule::unique('cms_pages', 'slug')->ignore($page->id)],
-            'body' => ['nullable', 'string', 'max:100000'],
-            'meta_title' => ['nullable', 'string', 'max:255'],
-            'meta_description' => ['nullable', 'string', 'max:500'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $page->update([
             'title' => trim($data['title']),

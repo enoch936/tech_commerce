@@ -77,6 +77,11 @@ class Product extends Model
         return $this->hasMany(ProductVariant::class);
     }
 
+    public function options(): HasMany
+    {
+        return $this->hasMany(ProductOption::class)->orderBy('sort_order');
+    }
+
     public function attributes(): HasMany
     {
         return $this->hasMany(ProductAttribute::class);

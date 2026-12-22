@@ -46,13 +46,13 @@
                                 <td class="px-4 py-3 text-[13px]"><x-badge :type="$user->is_active ? 'success' : 'neutral'">{{ $user->is_active ? 'Active' : 'Inactive' }}</x-badge></td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ optional(data_get($user, 'created_at'))->format('Y-m-d') }}</td>
                                 <td class="px-4 py-3">
-                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="{ confirmOpen: false }">
+                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="confirmDialog">
                                         <a href="{{ route('admin.users.edit', $user) }}" class="font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Edit</a>
                                         <form method="POST" action="{{ route('admin.users.destroy', $user) }}">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button" @click="confirmOpen = true" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
-                                            <div x-show="confirmOpen" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true"><div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-950"><p class="font-semibold">Delete user?</p><p class="mt-2 text-[13px] text-zinc-500">{{ $user->email }}</p><div class="mt-5 flex justify-end gap-2"><button type="button" @click="confirmOpen = false" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div></div></div>
+                                            <button type="button" @click="openConfirm" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
+                                            <div x-show="confirmOpen" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true"><div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-950"><p class="font-semibold">Delete user?</p><p class="mt-2 text-[13px] text-zinc-500">{{ $user->email }}</p><div class="mt-5 flex justify-end gap-2"><button type="button" @click="closeConfirm" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div></div></div>
                                         </form>
                                     </div>
                                 </td>

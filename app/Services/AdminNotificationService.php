@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ContactMessage;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Review;
 use App\Models\User;
 
@@ -45,7 +46,9 @@ class AdminNotificationService
 
     public function inventoryLow(Inventory $inventory): void
     {
-        $productName = $inventory->product?->name ?? $inventory->sku ?? 'An item';
+        /** @var Product|null $product */
+        $product = $inventory->product;
+        $productName = $product->name ?? $inventory->sku ?? 'An item';
 
         $this->notify(
             'inventory_low',

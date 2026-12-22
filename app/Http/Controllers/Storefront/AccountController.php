@@ -8,6 +8,7 @@ use App\Models\Address;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Review;
+use App\Models\UserSession;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
 use App\Services\AuditLogger;
@@ -15,6 +16,7 @@ use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -66,8 +68,16 @@ class AccountController extends Controller
             return back()->withErrors(['current_password' => 'Your current password is incorrect.']);
         }
 
-        $user->update(['password' => Hash::make($data['password'])]);
+        $user->forceFill([
+            'password' => Hash::make($data['password']),
+            'remember_token' => Str::random(60),
+        ])->save();
         $user->tokens()->delete();
+        UserSession::query()
+            ->where('user_id', $user->id)
+            ->where('session_id', '!=', $request->session()->getId())
+            ->whereNull('logged_out_at')
+            ->update(['logged_out_at' => now()]);
         $this->audit->record('auth_password_changed', $user, null, null, (int) $user->id);
 
         return back()->with('success', 'Password updated.');

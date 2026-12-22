@@ -58,14 +58,17 @@ class AdminLiveStateService
                 ->latest('created_at')
                 ->limit(8)
                 ->get(['id', 'title', 'message', 'data', 'read_at', 'created_at'])
-                ->map(fn (Notification $notification): array => [
-                    'id' => $notification->id,
-                    'title' => $notification->title,
-                    'message' => $notification->message,
-                    'url' => data_get($notification->data, 'url'),
-                    'read' => $notification->read_at !== null,
-                    'created_at' => $notification->created_at?->toIso8601String(),
-                ])
+                ->map(static function ($notification): array {
+                    /** @var Notification $notification */
+                    return [
+                        'id' => $notification->id,
+                        'title' => $notification->title,
+                        'message' => $notification->message,
+                        'url' => data_get($notification->data, 'url'),
+                        'read' => $notification->read_at !== null,
+                        'created_at' => $notification->created_at?->toIso8601String(),
+                    ];
+                })
                 ->values(),
         ];
     }

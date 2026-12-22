@@ -3,17 +3,16 @@
     <div class="aurora"></div>
     <canvas id="gl" aria-hidden="true"></canvas>
 
+    @php($wordmarkPalette = is_array($hero['wordmark_palette'] ?? null) ? $hero['wordmark_palette'] : ['#2f6bff','#8b5cf6','#ec4899','#f59e0b','#14b8a6'])
+    @php($wordmarkGradient = implode(', ', array_merge($wordmarkPalette, [$wordmarkPalette[0]])))
+    <h1 class="easytech-wordmark" id="easytechWordmark" aria-label="{{ $hero['wordmark_text'] ?? 'EASY TECH' }}" style="--wordmark-gradient:linear-gradient(120deg,{{ $wordmarkGradient }})">
+      @foreach(str_split(str_replace(' ', "\u{00A0}", $hero['wordmark_text'] ?? 'EASY TECH')) as $index => $letter)
+        <span aria-hidden="true" style="--letter-index:{{ $index }}">{{ $letter === "\u{00A0}" ? ' ' : $letter }}</span>
+      @endforeach
+    </h1>
     <div class="copy" id="copy1"><div>
-      <div class="chips">@foreach($hero['chips'] as $chip)<span>{{ $chip }}</span>@endforeach</div>
-      <h1>{!! \App\Support\HtmlSanitizer::cleanInline($hero['title']) !!}</h1>
-      <p>{{ $hero['copy'] }}</p>
-    </div></div>
-
-    <div class="copy" id="copy2" style="opacity:0"><div>
-      <h2>{!! \App\Support\HtmlSanitizer::cleanInline($hero['secondTitle']) !!}</h2><p>{{ $hero['secondCopy'] }}</p>
-    </div></div>
-    <div class="copy" id="copy3" style="opacity:0"><div>
-      <h2>{!! \App\Support\HtmlSanitizer::cleanInline($hero['thirdTitle']) !!}</h2><p>{{ $hero['thirdCopy'] }}</p>
+      <div class="chips" id="heroChips">@foreach($hero['chips'] as $chip)<span>{{ $chip }}</span>@endforeach</div>
+      <p id="heroSubtitle">{{ $hero['copy'] }}</p>
     </div></div>
 
     <div class="rig" id="rig">

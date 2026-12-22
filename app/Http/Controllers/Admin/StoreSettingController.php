@@ -26,10 +26,11 @@ class StoreSettingController extends AdminController
         $changed = [];
         foreach ((array) $request->input('settings', []) as $key => $value) {
             $cleanKey = trim((string) $key);
-            if ($cleanKey === '' || strlen($cleanKey) > 100) {
+            if ($cleanKey === '' || strlen($cleanKey) > 100 || ! preg_match('/^[a-z0-9._-]+$/i', $cleanKey)) {
                 continue;
             }
-            $isPublic = (bool) data_get($request->input('is_public', []), $cleanKey, str_starts_with($cleanKey, 'store.'));
+            $isStorePublicPrefix = str_starts_with($cleanKey, 'store.');
+            $isPublic = $isStorePublicPrefix && (bool) data_get($request->input('is_public', []), $cleanKey, true);
             StoreSetting::query()->updateOrCreate(
                 ['key' => $cleanKey],
                 [

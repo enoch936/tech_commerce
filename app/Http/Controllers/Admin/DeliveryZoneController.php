@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\SaveDeliveryZoneRequest;
 use App\Models\DeliveryZone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,19 +32,11 @@ class DeliveryZoneController extends AdminController
         return view('admin.delivery-zones.index', compact('zones'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SaveDeliveryZoneRequest $request): RedirectResponse
     {
         $this->authorize('create', DeliveryZone::class);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'city' => ['required', 'string', 'max:100'],
-            'fee' => ['required', 'numeric', 'min:0', 'max:999999.99'],
-            'free_shipping_threshold' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
-            'estimated_days' => ['nullable', 'string', 'max:50'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $zone = DeliveryZone::query()->create(array_merge($data, [
             'is_active' => $request->boolean('is_active', true),
@@ -54,19 +47,11 @@ class DeliveryZoneController extends AdminController
         return back()->with('success', 'Delivery zone added.');
     }
 
-    public function update(Request $request, DeliveryZone $deliveryZone): RedirectResponse
+    public function update(SaveDeliveryZoneRequest $request, DeliveryZone $deliveryZone): RedirectResponse
     {
         $this->authorize('update', $deliveryZone);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'city' => ['required', 'string', 'max:100'],
-            'fee' => ['required', 'numeric', 'min:0', 'max:999999.99'],
-            'free_shipping_threshold' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
-            'estimated_days' => ['nullable', 'string', 'max:50'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $deliveryZone->update(array_merge($data, [
             'is_active' => $request->boolean('is_active'),
@@ -80,6 +65,7 @@ class DeliveryZoneController extends AdminController
     public function destroy(DeliveryZone $deliveryZone): RedirectResponse
     {
         $this->authorize('delete', $deliveryZone);
+        $this->audit('delivery_zone_deleted', $deliveryZone, ['name' => $deliveryZone->name, 'city' => $deliveryZone->city], null);
         $deliveryZone->delete();
 
         return back()->with('success', 'Delivery zone deleted.');

@@ -38,6 +38,29 @@ class CatalogTest extends TestCase
             ->assertSee('Aero Fourteen', false);
     }
 
+    public function test_nested_category_filter_includes_child_products(): void
+    {
+        $parent = $this->category(['name' => 'Computers', 'slug' => 'computers']);
+        $child = $this->category(['name' => 'Gaming', 'slug' => 'gaming', 'parent_id' => $parent->id]);
+
+        $this->product([
+            'category_id' => $child->id,
+            'name' => 'Gaming Laptop',
+            'slug' => 'gaming-laptop',
+            'is_active' => true,
+        ]);
+        $this->product([
+            'category_id' => $parent->id,
+            'name' => 'Workstation',
+            'slug' => 'workstation',
+            'is_active' => true,
+        ]);
+
+        $this->getJson('/api/catalog/products?category=computers')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    }
+
     public function test_missing_product_returns_not_found(): void
     {
         $this->getJson('/api/catalog/products/does-not-exist')->assertNotFound();

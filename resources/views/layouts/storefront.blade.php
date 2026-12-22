@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ app()->getLocale() === 'am' ? 'am' : 'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -22,20 +22,20 @@ $etConfig = [
 </head>
 <body>
 @yield('content')
-<script src="/assets/js/helpers.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/api.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/state.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/data.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/shop.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/bag.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/product-detail.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/layers.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/checkout.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/hero.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/fleet.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/bar.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/events.js" nonce="{{ $cspNonce ?? '' }}"></script>
-<script src="/assets/js/app.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<script src="/assets/js/helpers.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/api.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/state.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/data.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/shop.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/bag.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/product-detail.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/layers.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/checkout.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/hero.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/fleet.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/bar.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/events.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/app.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
 <script type="module" src="/assets/js/hero-scene.js" nonce="{{ $cspNonce ?? '' }}"></script>
 </body>
 </html>

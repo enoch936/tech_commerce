@@ -85,13 +85,25 @@ class SecureUploadService
                 throw new InvalidUploadException('Could not fetch image from the provided URL.');
             }
 
-            $contentLength = (int) $response->header('Content-Length', '0');
+            $contentLength = (int) $response->header('Content-Length');
             if ($contentLength > $maxBytes) {
                 throw new InvalidUploadException('Remote image exceeds the maximum allowed size.');
             }
 
-            $body = $response->body();
-            if ($body === '' || strlen($body) > $maxBytes) {
+            $body = '';
+            $stream = $response->toPsrResponse()->getBody();
+            while (! $stream->eof()) {
+                $chunk = $stream->read(65536);
+                if ($chunk === '') {
+                    break;
+                }
+                $body .= $chunk;
+                if (strlen($body) > $maxBytes) {
+                    throw new InvalidUploadException('Remote image exceeds the maximum allowed size.');
+                }
+            }
+
+            if ($body === '') {
                 throw new InvalidUploadException('Remote image is empty or exceeds the maximum allowed size.');
             }
 
@@ -261,6 +273,13 @@ class SecureUploadService
 
     private function assertPublicIp(string $ip): void
     {
+        if (str_starts_with(strtolower($ip), '::ffff:')) {
+            $mapped = substr($ip, 7);
+            if (filter_var($mapped, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+                $ip = $mapped;
+            }
+        }
+
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
             throw new InvalidUploadException('Image URL resolves to a blocked internal or reserved IP address.');
         }

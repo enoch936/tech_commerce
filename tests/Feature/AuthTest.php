@@ -66,6 +66,22 @@ class AuthTest extends TestCase
         ])->assertStatus(401);
     }
 
+    public function test_api_login_does_not_issue_token_for_two_factor_protected_accounts(): void
+    {
+        $user = $this->admin();
+        $user->forceFill([
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $this->postJson('/api/auth/login', [
+            'email' => $user->email,
+            'password' => 'password123',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
     public function test_legacy_password_hash_is_accepted_and_rehashed_on_web_login(): void
     {
         $user = $this->customer([

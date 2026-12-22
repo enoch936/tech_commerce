@@ -74,7 +74,6 @@ class RolePermissionSeeder extends Seeder
             'view payments',
             'manage payments',
             'view refunds',
-            'create refunds',
             'view shipments',
             'create shipments',
             'view coupons',
@@ -93,8 +92,8 @@ class RolePermissionSeeder extends Seeder
             'view reviews',
         ])->pluck('id'));
 
-        $adminEmail = config('app.admin_email') ?: env('ADMIN_EMAIL');
-        $adminPassword = config('app.admin_password') ?: env('ADMIN_PASSWORD');
+        $adminEmail = config('app.admin_email');
+        $adminPassword = config('app.admin_password');
 
         if (is_string($adminEmail) && filter_var($adminEmail, FILTER_VALIDATE_EMAIL) && is_string($adminPassword)) {
             $adminPassword = trim($adminPassword);
@@ -103,7 +102,7 @@ class RolePermissionSeeder extends Seeder
                 $adminUser = User::query()->updateOrCreate([
                     'email' => $adminEmail,
                 ], [
-                    'name' => config('app.admin_name') ?: env('ADMIN_NAME', 'Store Admin'),
+                    'name' => (string) (config('app.admin_name') ?: 'Store Admin'),
                     'password' => Hash::make($adminPassword),
                     'is_active' => true,
                     'email_verified_at' => now(),

@@ -3,8 +3,26 @@
 @section('title', 'Products')
 @section('heading', 'Products')
 
+@section('page-actions')
+    <x-button href="{{ route('admin.products.create') }}" icon="plus">Add product</x-button>
+@endsection
+
 @section('content')
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div id="productListTools" class="flex flex-wrap items-center gap-2">
+            <select id="savedProductView" aria-label="Saved filter view" class="h-9 rounded-md border border-zinc-200 px-3 text-[13px] dark:border-zinc-800">
+                <option value="">Saved views</option>
+            </select>
+            <button type="button" id="saveProductView" class="h-9 rounded-md border border-zinc-200 px-3 text-[13px] font-medium dark:border-zinc-800">Save view</button>
+            <details class="relative">
+                <summary class="h-9 cursor-pointer list-none rounded-md border border-zinc-200 px-3 py-2 text-[13px] font-medium dark:border-zinc-800">Columns</summary>
+                <div id="productColumnChooser" class="absolute left-0 z-30 mt-2 grid w-44 gap-2 rounded-lg border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
+                    @foreach (['Product','SKU','Category','Price','Stock','Status','Actions'] as $column)
+                        <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" data-column="{{ $loop->index }}" checked> {{ $column }}</label>
+                    @endforeach
+                </div>
+            </details>
+        </div>
         <form method="GET" action="{{ route('admin.products.index') }}" class="flex flex-wrap gap-2" role="search">
             <div>
                 <label for="q" class="sr-only">Search products</label>
@@ -52,8 +70,6 @@
             </select>
             <x-button type="submit" class="">Filter</x-button>
         </form>
-
-        <x-button href="{{ route('admin.products.create') }}">Add product</x-button>
     </div>
 
     <x-card>
@@ -83,28 +99,35 @@
                                 </td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($product, 'sku', '-') }}</td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($product, 'category.name', '-') }}</td>
-                                <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) data_get($product, 'price', 0), 2) }}</td>
-                                <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">
-                                    {{ (int) $product->stock_quantity }}
+                                <td data-column-cell="3" class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">
+                                    <input type="number" min="0" step="0.01" value="{{ number_format((float) data_get($product, 'price', 0), 2, '.', '') }}" data-quick-price="{{ $product->id }}" aria-label="Price for {{ $product->name }}" class="h-8 w-24 rounded-md border border-zinc-200 px-2 text-[13px] dark:border-zinc-800">
+                                </td>
+                                <td data-column-cell="4" class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">
+                                    <input type="number" min="0" step="1" value="{{ (int) $product->stock_quantity }}" data-quick-stock="{{ $product->id }}" aria-label="Stock for {{ $product->name }}" class="h-8 w-20 rounded-md border border-zinc-200 px-2 text-[13px] dark:border-zinc-800">
                                     @if ((int) $product->stock_quantity <= (int) $product->low_stock_threshold)
                                         <span class="ml-1 text-[11px] text-amber-600">Low</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-[13px]"><x-badge :type="$product->is_active ? 'success' : 'neutral'">{{ $product->is_active ? 'Active' : 'Inactive' }}</x-badge></td>
-                                <td class="px-4 py-3" x-data="{ open: false }">
-                                    <div class="relative flex items-center justify-end" x-data="{ menu: false }">
-                                        <button type="button" @click="menu = !menu" @click.outside="menu = false" class="rounded-md border border-zinc-200 px-2 py-1 text-[12px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">Actions</button>
+                                <td data-column-cell="5" class="px-4 py-3 text-[13px]">
+                                    <select data-quick-status="{{ $product->id }}" aria-label="Status for {{ $product->name }}" class="h-8 rounded-md border border-zinc-200 px-2 text-[12px] dark:border-zinc-800">
+                                        <option value="1" @selected($product->is_active)>Active</option>
+                                        <option value="0" @selected(! $product->is_active)>Inactive</option>
+                                    </select>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="relative flex items-center justify-end" x-data="productRowActions">
+                                        <button type="button" @click="toggleMenu" @click.outside="closeMenu" class="rounded-md border border-zinc-200 px-2 py-1 text-[12px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">Actions</button>
                                         <div x-show="menu" x-cloak class="absolute right-0 top-8 z-20 w-36 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
                                         <a href="{{ route('admin.products.edit', $product) }}" class="font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Edit</a>
                                             <form method="POST" action="{{ route('admin.products.duplicate', $product) }}">@csrf<button type="submit" class="block w-full rounded-md px-3 py-2 text-left text-[13px] hover:bg-zinc-50 dark:hover:bg-zinc-900">Duplicate</button></form>
-                                            <button type="button" @click="open = true; menu = false" class="block w-full rounded-md px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Archive</button>
+                                            <button type="button" @click="archive" class="block w-full rounded-md px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Archive</button>
                                         </div>
                                         <div x-show="open" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true">
                                             <div class="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-950">
                                                 <p class="text-[14px] font-semibold">Archive product?</p>
                                                 <p class="mt-2 text-[13px] text-zinc-500">{{ $product->name }} will be removed from the storefront.</p>
                                                 <div class="mt-5 flex justify-end gap-2">
-                                                    <button type="button" @click="open = false" class="rounded-md px-3 py-2 text-[13px]">Cancel</button>
+                                                    <button type="button" @click="closeArchive" class="rounded-md px-3 py-2 text-[13px]">Cancel</button>
                                                     <form method="POST" action="{{ route('admin.products.destroy', $product) }}">@csrf @method('DELETE')<button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] font-medium text-white">Archive</button></form>
                                                 </div>
                                             </div>

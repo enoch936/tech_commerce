@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\ReorderCategoryRequest;
 use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Models\Category;
-use App\Models\Product;
 use App\Services\SecureUploadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +15,7 @@ class CategoryController extends AdminController
 {
     public function index(Request $request)
     {
-        $this->authorize('viewAny', Product::class);
+        $this->authorize('viewAny', Category::class);
 
         $categories = Category::query()
             ->with(['parent'])
@@ -41,7 +41,7 @@ class CategoryController extends AdminController
 
     public function create()
     {
-        $this->authorize('create', Product::class);
+        $this->authorize('create', Category::class);
 
         return view('admin.categories.create', [
             'category' => new Category(['is_active' => true, 'sort_order' => 0]),
@@ -51,7 +51,7 @@ class CategoryController extends AdminController
 
     public function store(StoreCategoryRequest $request, SecureUploadService $uploads): RedirectResponse
     {
-        $this->authorize('create', Product::class);
+        $this->authorize('create', Category::class);
         $data = $request->validated();
 
         $imagePath = $data['image_path'] ?? null;
@@ -78,7 +78,7 @@ class CategoryController extends AdminController
     {
         /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('update', new Product);
+        $this->authorize('update', $category);
 
         return view('admin.categories.edit', [
             'category' => $category,
@@ -90,7 +90,7 @@ class CategoryController extends AdminController
     {
         /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('update', new Product);
+        $this->authorize('update', $category);
         $data = $request->validated();
 
         $imagePath = $data['image_path'] ?? $category->image_path;
@@ -113,11 +113,22 @@ class CategoryController extends AdminController
         return redirect()->route('admin.categories.index')->with('success', 'Category updated successfully.');
     }
 
+    public function reorder(ReorderCategoryRequest $request): RedirectResponse
+    {
+        $this->authorize('update', new Category);
+        foreach (array_values($request->validated()['order']) as $index => $categoryId) {
+            Category::query()->whereKey((int) $categoryId)->update(['sort_order' => $index]);
+        }
+        $this->audit('categories_reordered', null, null, ['order' => array_values($request->validated()['order'])]);
+
+        return back()->with('success', 'Categories reordered.');
+    }
+
     public function destroy(mixed $category): RedirectResponse
     {
         /** @var Category $category */
         $category = $this->resolve(Category::class, $category);
-        $this->authorize('delete', new Product);
+        $this->authorize('delete', $category);
 
         if ($category->products()->exists() || $category->children()->exists()) {
             return redirect()->route('admin.categories.index')

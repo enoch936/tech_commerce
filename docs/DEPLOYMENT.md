@@ -54,7 +54,7 @@ DB_PORT=3306
 DB_DATABASE=DB_NAME
 DB_USERNAME=DB_USER
 DB_PASSWORD=DB_PASSWORD
-HASH_VERIFY=false
+HASH_VERIFY=true
 
 CACHE_DRIVER=file
 SESSION_DRIVER=file
@@ -80,10 +80,10 @@ php artisan route:cache
 php artisan view:cache
 ```
 
-Keep `HASH_VERIFY=false` while the database may contain password hashes created
-with an older algorithm. Laravel rehashes passwords with the configured driver
-after a successful login. Once all legacy hashes have been upgraded, set
-`HASH_VERIFY=true` to require the configured algorithm.
+Keep `HASH_VERIFY=true` in production. If migrating from a database with legacy
+password hashes, temporarily set it to `false` only for the migration window;
+Laravel rehashes passwords with the configured driver after successful login.
+Restore `true` once all legacy hashes have been upgraded.
 
 ## 5. Database migrations
 
@@ -151,3 +151,15 @@ The admin notification center and navigation counts use authenticated database-b
 - `GET https://example.com/api/docs/openapi` serves the OpenAPI document.
 - Scheduler and queue cron entries exist and write no errors.
 - `APP_DEBUG=false`, HTTPS forced, backups configured, logs rotating.
+
+## 11. Frontend build step
+
+Run the production asset build before each deployment:
+
+```bash
+npm ci
+npm run build
+npm test
+```
+
+Deploy `public/build/` with the release. New product options, the hero wordmark and saved admin views use only existing Laravel/Alpine/Vite assets; no additional queue worker or Redis service is required.

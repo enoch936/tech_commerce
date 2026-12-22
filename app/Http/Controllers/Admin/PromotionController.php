@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\SavePromotionRequest;
 use App\Models\Promotion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,19 +32,11 @@ class PromotionController extends AdminController
         return view('admin.promotions.index', compact('promotions'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SavePromotionRequest $request): RedirectResponse
     {
         $this->authorize('create', Promotion::class);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'string', 'in:percent,fixed,bundle'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'discount_value' => ['required', 'numeric', 'min:0'],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $promotion = Promotion::query()->create(array_merge($data, [
             'slug' => Str::slug($data['name']).'-'.strtolower(Str::random(4)),
@@ -56,19 +49,11 @@ class PromotionController extends AdminController
         return back()->with('success', 'Promotion created.');
     }
 
-    public function update(Request $request, Promotion $promotion): RedirectResponse
+    public function update(SavePromotionRequest $request, Promotion $promotion): RedirectResponse
     {
         $this->authorize('update', $promotion);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'string', 'in:percent,fixed,bundle'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'discount_value' => ['required', 'numeric', 'min:0'],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $promotion->update(array_merge($data, [
             'is_active' => $request->boolean('is_active'),

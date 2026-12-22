@@ -145,6 +145,9 @@ final class ChapaGateway extends AbstractPaymentGateway
             throw new PaymentGatewayException('Chapa webhook signature header is missing.');
         }
 
+        // Chapa's live webhook specification sends x-chapa-signature without a timestamp header.
+        // Validate timestamp freshness whenever supplied, and rely on server-to-server verify()
+        // plus webhook transaction idempotency in PaymentService::handleWebhook() for replay safety.
         $timestamp = trim((string) (
             $request->header('x-chapa-timestamp')
             ?? $request->header('X-Payment-Timestamp')

@@ -1,10 +1,13 @@
 @extends('layouts.admin')
 @section('title','Coupons')
 @section('heading','Coupons')
+@section('page-actions')
+    <x-button href="#coupon-create-form">Create coupon</x-button>
+@endsection
 @section('content')
 <div class="grid gap-6 lg:grid-cols-3">
     <x-card title="Create coupon">
-        <form method="POST" action="{{ route('admin.coupons.store') }}" class="space-y-3">@csrf
+        <form id="coupon-create-form" method="POST" action="{{ route('admin.coupons.store') }}" class="space-y-3">@csrf
             <x-input name="code" label="Code" required/><x-input name="name" label="Name" required/>
             <select name="type" class="h-9 w-full rounded-md border border-zinc-200 text-[13px] dark:border-zinc-800"><option value="percent">Percentage</option><option value="fixed">Fixed amount</option></select>
             <x-input name="value" label="Value" type="number" required/><x-input name="min_order_amount" label="Minimum order" type="number"/>

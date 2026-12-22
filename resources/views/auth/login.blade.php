@@ -38,6 +38,7 @@
 
       <button type="submit" class="btn primary wide">Sign in</button>
     </form>
+    <p class="et-alt-link"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
   </div>
 
   <p class="et-alt-link">New to Easy Tech? <a href="{{ route('register') }}">Create an account</a></p>

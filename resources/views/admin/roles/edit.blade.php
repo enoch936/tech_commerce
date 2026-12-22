@@ -3,6 +3,10 @@
 @section('title', 'Edit role')
 @section('heading', 'Edit role')
 
+@section('page-actions')
+    <x-button type="submit" form="role-form">Save changes</x-button>
+@endsection
+
 @section('content')
     <x-card title="Role details">
         @include('admin.roles.form', [

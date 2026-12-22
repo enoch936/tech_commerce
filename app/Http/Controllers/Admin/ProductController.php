@@ -3,15 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\InvalidUploadException;
+use App\Http\Requests\Admin\BulkProductRequest;
+use App\Http\Requests\Admin\ImportProductCsvRequest;
+use App\Http\Requests\Admin\QuickUpdateProductRequest;
+use App\Http\Requests\Admin\ReorderProductImagesRequest;
 use App\Http\Requests\Admin\StoreProductRequest;
+use App\Http\Requests\Admin\UpdateProductImageRequest;
 use App\Http\Requests\Admin\UpdateProductRequest;
+use App\Http\Requests\Admin\UploadProductImageRequest;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Services\SecureUploadService;
+use App\Support\CsvSanitizer;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends AdminController
@@ -108,6 +117,9 @@ class ProductController extends AdminController
 
             $this->syncInventoryRow($product);
             $this->handleImageInputs($request, $product, $uploads);
+            if ($request->has('options')) {
+                $this->syncOptions($product, (array) ($data['options'] ?? []));
+            }
             $this->syncVariants($product, (array) ($data['variants'] ?? []));
             $this->refreshPrimaryImage($product);
 
@@ -128,7 +140,7 @@ class ProductController extends AdminController
     {
         /** @var Product $product */
         $product = $this->resolve(Product::class, $product);
-        $product->load(['images' => fn ($q) => $q->orderBy('sort_order'), 'variants']);
+        $product->load(['images' => fn ($q) => $q->orderBy('sort_order'), 'variants', 'options.values']);
         $this->authorize('update', $product);
 
         return view('admin.products.edit', $this->formData($product));
@@ -154,6 +166,9 @@ class ProductController extends AdminController
 
             $this->syncInventoryRow($product);
             $this->handleImageInputs($request, $product, $uploads);
+            if ($request->has('options')) {
+                $this->syncOptions($product, (array) ($data['options'] ?? []));
+            }
             if ($request->has('variants')) {
                 $this->syncVariants($product, (array) ($data['variants'] ?? []));
             }
@@ -203,13 +218,57 @@ class ProductController extends AdminController
 
             $this->syncInventoryRow($clone);
 
+            /** @var ProductImage $image */
             foreach ($source->images()->orderBy('sort_order')->get() as $image) {
                 $clone->images()->create([
                     'url' => $image->url,
                     'alt_text' => $image->alt_text,
                     'sort_order' => $image->sort_order,
                     'is_primary' => $image->is_primary,
+                    'product_variant_id' => null,
+                    'colour_option_value_id' => null,
                 ]);
+            }
+
+            $valueMap = [];
+            foreach ($source->options()->with('values')->orderBy('sort_order')->get() as $sourceOption) {
+                $option = $clone->options()->create([
+                    'name' => $sourceOption->name,
+                    'slug' => $sourceOption->slug,
+                    'type' => $sourceOption->type,
+                    'sort_order' => $sourceOption->sort_order,
+                ]);
+                foreach ($sourceOption->values as $sourceValue) {
+                    $value = $option->values()->create([
+                        'value' => $sourceValue->value,
+                        'slug' => $sourceValue->slug,
+                        'hex' => $sourceValue->hex,
+                        'sort_order' => $sourceValue->sort_order,
+                    ]);
+                    $valueMap[$sourceValue->id] = $value->id;
+                }
+            }
+
+            foreach ($source->variants()->get() as $sourceVariant) {
+                $variant = $clone->variants()->create([
+                    'name' => $sourceVariant->name,
+                    'sku' => null,
+                    'price' => $sourceVariant->price,
+                    'compare_at_price' => $sourceVariant->compare_at_price,
+                    'currency' => $sourceVariant->currency,
+                    'stock_quantity' => $sourceVariant->stock_quantity,
+                    'is_active' => $sourceVariant->is_active,
+                    'attributes' => $sourceVariant->attributes,
+                ]);
+                $variant->optionValues()->sync(
+                    $sourceVariant->optionValues()->pluck('product_option_values.id')
+                        ->map(static function ($id) use ($valueMap): ?int {
+                            return isset($valueMap[(int) $id]) ? (int) $valueMap[(int) $id] : null;
+                        })
+                        ->filter(static fn ($id): bool => $id !== null)
+                        ->values()
+                        ->all(),
+                );
             }
 
             $this->audit('product_duplicated', $clone, ['source_id' => $source->id], ['name' => $clone->name]);
@@ -220,17 +279,13 @@ class ProductController extends AdminController
         return redirect()->route('admin.products.edit', $copy)->with('success', 'Product duplicated as draft.');
     }
 
-    public function quickUpdate(Request $request, mixed $product): RedirectResponse|JsonResponse
+    public function quickUpdate(QuickUpdateProductRequest $request, mixed $product): RedirectResponse|JsonResponse
     {
         /** @var Product $product */
         $product = $this->resolve(Product::class, $product);
         $this->authorize('update', $product);
 
-        $data = $request->validate([
-            'price' => ['sometimes', 'required', 'numeric', 'min:0', 'max:99999999.99'],
-            'stock_quantity' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000'],
-            'is_active' => ['sometimes', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $old = [
             'price' => (string) $product->price,
@@ -254,16 +309,11 @@ class ProductController extends AdminController
         return back()->with('success', 'Product updated.');
     }
 
-    public function bulk(Request $request): RedirectResponse|StreamedResponse
+    public function bulk(BulkProductRequest $request): RedirectResponse|StreamedResponse
     {
         $this->authorize('viewAny', Product::class);
 
-        $data = $request->validate([
-            'action' => ['required', 'string', 'in:publish,unpublish,archive,category,export'],
-            'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', 'exists:products,id'],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
-        ]);
+        $data = $request->validated();
 
         $query = Product::query()->whereIn('id', $data['ids']);
 
@@ -301,13 +351,11 @@ class ProductController extends AdminController
         return $this->streamCsv(Product::query()->with(['category', 'brand'])->orderBy('id')->get());
     }
 
-    public function importCsv(Request $request): RedirectResponse
+    public function importCsv(ImportProductCsvRequest $request): RedirectResponse
     {
         $this->authorize('create', Product::class);
 
-        $request->validate([
-            'csv' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
-        ]);
+        $request->validated();
 
         $handle = fopen((string) $request->file('csv')->getRealPath(), 'r');
         if (! $handle) {
@@ -332,9 +380,6 @@ class ProductController extends AdminController
         $imported = 0;
         while (($row = fgetcsv($handle)) !== false && $imported < 500) {
             $mapped = array_combine($columns, array_pad($row, count($columns), null));
-            if (! is_array($mapped)) {
-                continue;
-            }
             $name = trim((string) ($mapped['name'] ?? ''));
             $price = $mapped['price'] ?? null;
             if ($name === '' || ! is_numeric($price) || (float) $price < 0) {
@@ -367,15 +412,11 @@ class ProductController extends AdminController
         return redirect()->route('admin.products.index')->with('success', "Imported {$imported} products.");
     }
 
-    public function uploadImage(Request $request, Product $product, SecureUploadService $uploads): JsonResponse|RedirectResponse
+    public function uploadImage(UploadProductImageRequest $request, Product $product, SecureUploadService $uploads): JsonResponse|RedirectResponse
     {
         $this->authorize('update', $product);
 
-        $request->validate([
-            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'image_url' => ['nullable', 'string', 'max:2048'],
-            'alt_text' => ['nullable', 'string', 'max:255'],
-        ]);
+        $request->validated();
 
         try {
             if ($request->hasFile('image')) {
@@ -396,9 +437,12 @@ class ProductController extends AdminController
         $nextOrder = (int) ($product->images()->max('sort_order') ?? -1) + 1;
         $isPrimary = $product->images()->count() === 0;
 
+        /** @var ProductImage $image */
         $image = $product->images()->create([
             'url' => $stored['url'],
             'alt_text' => trim((string) $request->input('alt_text', $product->name)) ?: $product->name,
+            'product_variant_id' => $request->filled('product_variant_id') ? (int) $request->input('product_variant_id') : null,
+            'colour_option_value_id' => $request->filled('colour_option_value_id') ? (int) $request->input('colour_option_value_id') : null,
             'sort_order' => $nextOrder,
             'is_primary' => $isPrimary,
         ]);
@@ -416,16 +460,30 @@ class ProductController extends AdminController
         return back()->with('success', 'Image added to product gallery.');
     }
 
-    public function updateImage(Request $request, Product $product, ProductImage $image): JsonResponse|RedirectResponse
+    public function updateImage(UpdateProductImageRequest $request, Product $product, ProductImage $image, SecureUploadService $uploads): JsonResponse|RedirectResponse
     {
         $this->authorize('update', $product);
         abort_if((int) $image->product_id !== (int) $product->id, 404);
 
-        $data = $request->validate([
-            'alt_text' => ['nullable', 'string', 'max:255'],
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
-            'is_primary' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
+
+        if ($request->hasFile('image') || $request->filled('image_url')) {
+            try {
+                $stored = $request->hasFile('image')
+                    ? $uploads->storeImage($request->file('image'))
+                    : $uploads->storeImageFromUrl((string) $request->input('image_url'));
+            } catch (InvalidUploadException $exception) {
+                return $request->expectsJson()
+                    ? response()->json(['message' => $exception->getMessage()], 422)
+                    : back()->withErrors(['image' => $exception->getMessage()]);
+            }
+
+            $oldUrl = (string) $image->url;
+            $image->url = $stored['url'];
+            if (str_starts_with($oldUrl, '/storage/uploads/')) {
+                Storage::disk('public')->delete(substr($oldUrl, strlen('/storage/')));
+            }
+        }
 
         if (! empty($data['is_primary'])) {
             $product->images()->update(['is_primary' => false]);
@@ -437,9 +495,16 @@ class ProductController extends AdminController
         if (array_key_exists('sort_order', $data)) {
             $image->sort_order = (int) $data['sort_order'];
         }
+        if (array_key_exists('product_variant_id', $data)) {
+            $image->product_variant_id = $data['product_variant_id'] ? (int) $data['product_variant_id'] : null;
+        }
+        if (array_key_exists('colour_option_value_id', $data)) {
+            $image->colour_option_value_id = $data['colour_option_value_id'] ? (int) $data['colour_option_value_id'] : null;
+        }
         $image->save();
 
         $this->refreshPrimaryImage($product);
+        $this->audit('product_image_updated', $product, null, ['image_id' => $image->id, 'is_primary' => $image->is_primary]);
 
         if ($request->expectsJson()) {
             return response()->json(['image' => $image]);
@@ -448,14 +513,11 @@ class ProductController extends AdminController
         return back()->with('success', 'Image updated.');
     }
 
-    public function reorderImages(Request $request, Product $product): JsonResponse
+    public function reorderImages(ReorderProductImagesRequest $request, Product $product): JsonResponse
     {
         $this->authorize('update', $product);
 
-        $data = $request->validate([
-            'order' => ['required', 'array', 'min:1'],
-            'order.*' => ['integer'],
-        ]);
+        $data = $request->validated();
 
         foreach (array_values($data['order']) as $index => $imageId) {
             ProductImage::query()
@@ -463,6 +525,8 @@ class ProductController extends AdminController
                 ->where('id', (int) $imageId)
                 ->update(['sort_order' => $index]);
         }
+
+        $this->audit('product_images_reordered', $product, null, ['order' => array_values($data['order'])]);
 
         return response()->json(['ok' => true]);
     }
@@ -499,7 +563,9 @@ class ProductController extends AdminController
             : ($existing ? $existing->slug : $this->uniqueSlug($name));
 
         $stockQty = (int) $data['stock_quantity'];
-        $existingMeta = is_array($existing?->meta) ? $existing->meta : [];
+        $rawMeta = $existing?->getAttribute('meta');
+        /** @var array<string, mixed> $existingMeta */
+        $existingMeta = is_array($rawMeta) ? $rawMeta : (is_string($rawMeta) ? (json_decode($rawMeta, true) ?: []) : []);
         $tags = isset($data['tags'])
             ? array_values(array_filter(array_map('trim', explode(',', (string) $data['tags']))))
             : ($existingMeta['tags'] ?? []);
@@ -584,9 +650,80 @@ class ProductController extends AdminController
         }
     }
 
+    private function syncOptions(Product $product, array $rows): void
+    {
+        $keptOptionIds = [];
+
+        foreach (array_values($rows) as $optionIndex => $row) {
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $slug = Str::slug($name) ?: 'option-'.$optionIndex;
+            $option = $product->options()->updateOrCreate(
+                ['slug' => $slug],
+                [
+                    'name' => $name,
+                    'type' => ($row['type'] ?? 'text') === 'colour' ? 'colour' : 'text',
+                    'sort_order' => $optionIndex,
+                ],
+            );
+            $keptOptionIds[] = $option->id;
+            $keptValueIds = [];
+
+            foreach (array_values((array) ($row['values'] ?? [])) as $valueIndex => $valueRow) {
+                $value = trim((string) ($valueRow['value'] ?? ''));
+                if ($value === '') {
+                    continue;
+                }
+
+                $valueSlug = Str::slug($value) ?: 'value-'.$valueIndex;
+                $optionValue = $option->values()->updateOrCreate(
+                    ['slug' => $valueSlug],
+                    [
+                        'value' => $value,
+                        'hex' => ($option->type === 'colour' && ! empty($valueRow['hex']))
+                            ? strtoupper((string) $valueRow['hex'])
+                            : null,
+                        'sort_order' => $valueIndex,
+                    ],
+                );
+                $keptValueIds[] = $optionValue->id;
+            }
+
+            $option->values()->whereNotIn('id', $keptValueIds)->delete();
+        }
+
+        $product->options()->whereNotIn('id', $keptOptionIds)->get()->each->delete();
+    }
+
+    private function syncVariantOptionValues(Product $product, ProductVariant $variant, array $attributes): void
+    {
+        $valueIds = [];
+
+        foreach ($product->options()->with('values')->get() as $option) {
+            $selected = trim((string) ($attributes[$option->name] ?? ''));
+            if ($selected === '') {
+                continue;
+            }
+
+            $value = $option->values->first(
+                static fn (ProductOptionValue $candidate): bool => strcasecmp($candidate->value, $selected) === 0,
+            );
+            if ($value) {
+                $valueIds[] = $value->id;
+            }
+        }
+
+        $variant->optionValues()->sync($valueIds);
+    }
+
     private function syncVariants(Product $product, array $rows): void
     {
         $keptIds = [];
+        $seenCombinations = [];
+        $seenSkus = [];
 
         foreach ($rows as $row) {
             $name = trim((string) ($row['name'] ?? ''));
@@ -595,28 +732,58 @@ class ProductController extends AdminController
             }
 
             $variantId = isset($row['id']) && is_numeric($row['id']) ? (int) $row['id'] : null;
-            $attributes = [
+            $attributes = isset($row['attributes']) && is_array($row['attributes'])
+                ? array_filter(array_map(static fn ($value): string => trim((string) $value), $row['attributes']), static fn ($value): bool => $value !== '')
+                : [];
+            $sku = ! empty($row['sku']) ? trim((string) $row['sku']) : null;
+            $combination = $attributes === []
+                ? $name
+                : implode('|', collect($attributes)->sortKeys()->map(static fn ($value, $key): string => $key.':'.$value)->values()->all());
+
+            if (isset($seenCombinations[$combination])) {
+                throw ValidationException::withMessages(['variants' => 'Variant option combinations must be unique.']);
+            }
+            $seenCombinations[$combination] = true;
+
+            if ($sku !== null) {
+                if (isset($seenSkus[$sku])) {
+                    throw ValidationException::withMessages(['variants.*.sku' => 'Variant SKUs must be unique.']);
+                }
+                $seenSkus[$sku] = true;
+                if (ProductVariant::query()->where('sku', $sku)->where('product_id', '!=', $product->id)->exists()) {
+                    throw ValidationException::withMessages(['variants.*.sku' => 'Variant SKU has already been taken.']);
+                }
+            }
+
+            $payload = [
                 'name' => $name,
-                'sku' => ! empty($row['sku']) ? trim((string) $row['sku']) : ($product->sku ? $product->sku.'-'.strtoupper(Str::random(4)) : null),
+                'sku' => $sku,
                 'price' => round((float) ($row['price'] ?? $product->price), 2),
+                'compare_at_price' => isset($row['compare_at_price']) && $row['compare_at_price'] !== ''
+                    ? round((float) $row['compare_at_price'], 2)
+                    : null,
                 'currency' => $product->currency ?: 'ETB',
                 'stock_quantity' => max(0, (int) ($row['stock_quantity'] ?? 0)),
                 'is_active' => array_key_exists('is_active', $row) ? (bool) $row['is_active'] : true,
+                'attributes' => $attributes + (! empty($row['barcode']) ? ['barcode' => trim((string) $row['barcode'])] : []),
             ];
 
             if ($variantId) {
                 $variant = ProductVariant::query()->where('product_id', $product->id)->where('id', $variantId)->first();
                 if ($variant) {
-                    $variant->update($attributes);
+                    $variant->update($payload);
                     $keptIds[] = $variant->id;
+                    $this->syncVariantOptionValues($product, $variant, $attributes);
                     $this->syncVariantInventory($product, $variant);
 
                     continue;
                 }
             }
 
-            $created = $product->variants()->create($attributes);
+            /** @var ProductVariant $created */
+            $created = $product->variants()->create($payload);
             $keptIds[] = $created->id;
+            $this->syncVariantOptionValues($product, $created, $attributes);
             $this->syncVariantInventory($product, $created);
         }
 
@@ -655,6 +822,7 @@ class ProductController extends AdminController
 
     private function refreshPrimaryImage(Product $product): void
     {
+        /** @var ProductImage|null $primary */
         $primary = $product->images()->where('is_primary', true)->orderBy('sort_order')->first()
             ?? $product->images()->orderBy('sort_order')->first();
 
@@ -682,9 +850,9 @@ class ProductController extends AdminController
     {
         return response()->streamDownload(function () use ($products): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['ID', 'Name', 'SKU', 'Category', 'Price', 'Stock', 'Active', 'Featured']);
+            fputcsv($out, CsvSanitizer::row(['ID', 'Name', 'SKU', 'Category', 'Price', 'Stock', 'Active', 'Featured']));
             foreach ($products as $p) {
-                fputcsv($out, [
+                fputcsv($out, CsvSanitizer::row([
                     $p->id,
                     $p->name,
                     $p->sku,
@@ -693,10 +861,10 @@ class ProductController extends AdminController
                     $p->stock_quantity,
                     $p->is_active ? 'yes' : 'no',
                     $p->is_featured ? 'yes' : 'no',
-                ]);
+                ]));
             }
             fclose($out);
-        }, 'products-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+        }, 'products-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     private function formData(Product $product): array

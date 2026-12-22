@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\StoreNoteRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\CustomerNote;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\UserSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -81,6 +83,7 @@ class UserController extends AdminController
         $this->authorize('update', $user);
 
         $data = $request->validated();
+        $oldRoleIds = $user->roles()->pluck('roles.id')->map(static fn ($id): int => (int) $id)->sort()->values()->all();
         $old = [
             'name' => $user->name,
             'email' => $user->email,
@@ -88,23 +91,57 @@ class UserController extends AdminController
             'roles' => $user->roles()->pluck('slug')->all(),
         ];
 
+        $isSelf = (int) $user->id === (int) Auth::id();
+        $nextActive = $isSelf ? true : $request->boolean('is_active');
+        $changingRoles = false;
+        $requestedRoleIds = $oldRoleIds;
+
+        if ($request->has('roles') && $request->boolean('confirm_role_change')) {
+            $requestedRoleIds = collect((array) ($data['roles'] ?? []))
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+            $changingRoles = $requestedRoleIds !== $oldRoleIds;
+        }
+
+        if ($changingRoles) {
+            $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at', 0);
+            $timeout = (int) config('auth.password_timeout', 900);
+
+            if ($confirmedAt <= 0 || (time() - $confirmedAt) > $timeout) {
+                $request->session()->put('url.intended', route('admin.users.edit', $user));
+
+                return redirect()->route('password.confirm')
+                    ->with('status', 'Please confirm your password before changing user roles.');
+            }
+        }
+
         $user->update([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
             'phone' => $data['phone'] ?? null,
-            'is_active' => $request->boolean('is_active'),
+            'is_active' => $nextActive,
         ]);
 
         if (! $user->is_active) {
             $user->tokens()->delete();
+            UserSession::query()
+                ->where('user_id', $user->id)
+                ->whereNull('logged_out_at')
+                ->update(['logged_out_at' => now()]);
         }
 
-        if ($request->has('roles') && $request->boolean('confirm_role_change')) {
-            $roleIds = array_map('intval', (array) ($data['roles'] ?? []));
-            $user->roles()->sync($roleIds);
+        if ($changingRoles) {
+            $user->roles()->sync($requestedRoleIds);
             $this->audit('user_roles_changed', $user, $old, ['roles' => $user->roles()->pluck('slug')->all()]);
         } else {
             $this->audit('user_updated', $user, $old, ['name' => $user->name, 'is_active' => $user->is_active]);
+        }
+
+        if ($isSelf && ! $request->boolean('is_active')) {
+            return redirect()->route('admin.users.index')->with('error', 'Profile updated, but you cannot suspend your own account.');
         }
 
         return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
@@ -122,6 +159,10 @@ class UserController extends AdminController
         $user->update(['is_active' => $next]);
         if (! $next) {
             $user->tokens()->delete();
+            UserSession::query()
+                ->where('user_id', $user->id)
+                ->whereNull('logged_out_at')
+                ->update(['logged_out_at' => now()]);
         }
 
         $this->audit($next ? 'user_reactivated' : 'user_suspended', $user, ['is_active' => ! $next], ['is_active' => $next]);
@@ -129,11 +170,11 @@ class UserController extends AdminController
         return back()->with('success', $next ? 'Customer reactivated.' : 'Customer suspended.');
     }
 
-    public function addNote(Request $request, User $user): RedirectResponse
+    public function addNote(StoreNoteRequest $request, User $user): RedirectResponse
     {
-        $this->authorize('view', $user);
+        $this->authorize('update', $user);
 
-        $data = $request->validate(['note' => ['required', 'string', 'max:2000']]);
+        $data = $request->validated();
         CustomerNote::query()->create([
             'user_id' => $user->id,
             'author_id' => Auth::id(),

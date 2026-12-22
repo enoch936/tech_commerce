@@ -46,6 +46,7 @@ class HomepageSectionController extends AdminController
         $data = $request->validated();
 
         $decoded = $this->decodeContent($data['content'] ?? null);
+        $decoded = $this->mergeWordmark($data, $decoded);
         $section = HomepageSection::query()->create([
             'key' => trim($data['key']),
             'title' => $data['title'] ?? null,
@@ -77,6 +78,7 @@ class HomepageSectionController extends AdminController
         $data = $request->validated();
 
         $decoded = $this->decodeContent($data['content'] ?? null);
+        $decoded = $this->mergeWordmark($data, $decoded);
         $section->update([
             'key' => trim($data['key']),
             'title' => $data['title'] ?? null,
@@ -101,6 +103,21 @@ class HomepageSectionController extends AdminController
         $section->delete();
 
         return redirect()->route('admin.homepage-sections.index')->with('success', 'Homepage section deleted successfully.');
+    }
+
+    private function mergeWordmark(array $data, array $content): array
+    {
+        if (($data['key'] ?? '') !== 'hero') {
+            return $content;
+        }
+        if (isset($data['wordmark_text'])) {
+            $content['wordmark_text'] = trim((string) $data['wordmark_text']) ?: 'EASY TECH';
+        }
+        if (isset($data['wordmark_palette']) && is_array($data['wordmark_palette'])) {
+            $content['wordmark_palette'] = array_values($data['wordmark_palette']);
+        }
+
+        return $content;
     }
 
     private function decodeContent(mixed $raw): array

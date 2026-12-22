@@ -47,25 +47,44 @@ class AuthController extends ApiController
         $credentials = $request->validated();
         $email = strtolower(trim($credentials['email']));
         $lockKey = $this->lockoutKey($email, (string) $request->ip());
+        $accountLockKey = 'auth_acct_lockout:'.hash('sha256', Str::lower($email));
         $maxAttempts = (int) config('auth.lockout_max_attempts', 5);
+        $accountMaxAttempts = (int) config('auth.lockout_account_max_attempts', 10);
         $decaySeconds = (int) config('auth.lockout_decay_seconds', 900);
 
-        if (RateLimiter::tooManyAttempts($lockKey, $maxAttempts)) {
+        if (RateLimiter::tooManyAttempts($lockKey, $maxAttempts) || RateLimiter::tooManyAttempts($accountLockKey, $accountMaxAttempts)) {
             $audit->record('auth_login_locked', null, null, ['email_hash' => hash('sha256', $email)]);
 
             return response()->json(['message' => 'Too many login attempts. Please try again later.'], 429);
         }
 
         $user = User::query()->where('email', $email)->first();
+        $passwordMatches = $user
+            ? Hash::check($credentials['password'], (string) data_get($user, 'password', ''))
+            : Hash::check($credentials['password'], '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
 
-        if (! $user || ! Hash::check($credentials['password'], (string) data_get($user, 'password', '')) || data_get($user, 'is_active') === false) {
-            RateLimiter::hit($lockKey, $decaySeconds);
+        if (! $user || ! $passwordMatches || ! $user->is_active) {
+            $ipAttempts = RateLimiter::hit($lockKey, $decaySeconds);
+            $acctAttempts = RateLimiter::hit($accountLockKey, $decaySeconds);
             $audit->record('auth_login_failed', $user, null, ['email_hash' => hash('sha256', $email)], $user ? (int) $user->id : null);
+
+            if ($ipAttempts >= $maxAttempts || $acctAttempts >= $accountMaxAttempts) {
+                $audit->record('auth_login_locked', $user, null, ['email_hash' => hash('sha256', $email)], $user ? (int) $user->id : null);
+            }
 
             return response()->json(['message' => 'Invalid credentials.'], 401);
         }
 
         RateLimiter::clear($lockKey);
+        RateLimiter::clear($accountLockKey);
+
+        if ($user->hasTwoFactorEnabled()) {
+            $audit->record('auth_login_2fa_required', $user, null, ['channel' => 'api'], (int) $user->id);
+
+            return response()->json([
+                'message' => 'API login is unavailable for accounts protected by two-factor authentication. Use web sign-in.',
+            ], 403);
+        }
 
         if (Hash::needsRehash((string) data_get($user, 'password', ''))) {
             $user->forceFill(['password' => Hash::make($credentials['password'])])->save();

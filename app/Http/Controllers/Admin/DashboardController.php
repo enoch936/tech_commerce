@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\User;
+use App\Support\CatalogCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -29,18 +30,22 @@ class DashboardController extends AdminController
             : '30d';
         [$start, $end, $prevStart, $prevEnd, $rangeLabel] = $this->resolveRange($range, $request);
 
-        $cacheKey = 'admin_dashboard:'.md5($range.'|'.$start->toDateString().'|'.$end->toDateString());
+        $cacheKey = 'admin_dashboard:v'.CatalogCache::dashboardVersion().':'.md5($range.'|'.$start->toDateString().'|'.$end->toDateString());
         $stats = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($start, $end, $prevStart, $prevEnd): array {
             $paidStatuses = ['paid', 'processing', 'shipped', 'delivered'];
+            $grossStatuses = ['paid', 'processing', 'shipped', 'delivered', 'refunded'];
 
             $currentPaid = Order::query()
                 ->whereIn('status', $paidStatuses)
+                ->whereBetween('created_at', [$start, $end]);
+            $currentGross = Order::query()
+                ->whereIn('status', $grossStatuses)
                 ->whereBetween('created_at', [$start, $end]);
             $prevPaid = Order::query()
                 ->whereIn('status', $paidStatuses)
                 ->whereBetween('created_at', [$prevStart, $prevEnd]);
 
-            $grossSales = (float) (clone $currentPaid)->sum('grand_total');
+            $grossSales = (float) (clone $currentGross)->sum('grand_total');
             $prevGross = (float) (clone $prevPaid)->sum('grand_total');
             $discounts = (float) (clone $currentPaid)->sum('discount_total');
             $shipping = (float) (clone $currentPaid)->sum('shipping_total');
@@ -105,25 +110,51 @@ class DashboardController extends AdminController
                 ->all();
 
             $dailySeries = [];
+            $dailyOrders = [];
+            $dailyNet = [];
+            $dailyAov = [];
             $cursor = $start->copy()->startOfDay();
             $endDay = $end->copy()->startOfDay();
             while ($cursor->lte($endDay)) {
                 $key = $cursor->toDateString();
                 $dailySeries[$key] = 0.0;
+                $dailyOrders[$key] = 0;
+                $dailyNet[$key] = 0.0;
+                $dailyAov[$key] = 0.0;
                 $cursor->addDay();
             }
 
             $rows = Order::query()
                 ->whereIn('status', $paidStatuses)
                 ->whereBetween('created_at', [$start, $end])
-                ->selectRaw('DATE(created_at) as sales_date, SUM(grand_total) as total')
+                ->selectRaw('DATE(created_at) as sales_date, SUM(grand_total) as total, COUNT(*) as orders_cnt')
                 ->groupBy(DB::raw('DATE(created_at)'))
+                ->toBase()
                 ->get();
 
             foreach ($rows as $row) {
                 $day = (string) $row->sales_date;
                 if (array_key_exists($day, $dailySeries)) {
-                    $dailySeries[$day] = round((float) $row->total, 2);
+                    $dayTotal = round((float) $row->total, 2);
+                    $dayCount = (int) $row->orders_cnt;
+                    $dailySeries[$day] = $dayTotal;
+                    $dailyOrders[$day] = $dayCount;
+                    $dailyNet[$day] = $dayTotal;
+                    $dailyAov[$day] = $dayCount > 0 ? round($dayTotal / $dayCount, 2) : 0.0;
+                }
+            }
+
+            $refundRows = Refund::query()
+                ->whereBetween('created_at', [$start, $end])
+                ->selectRaw('DATE(created_at) as refund_date, SUM(amount) as total')
+                ->groupBy(DB::raw('DATE(created_at)'))
+                ->toBase()
+                ->get();
+
+            foreach ($refundRows as $refundRow) {
+                $day = (string) $refundRow->refund_date;
+                if (array_key_exists($day, $dailyNet)) {
+                    $dailyNet[$day] = max(0.0, round($dailyNet[$day] - (float) $refundRow->total, 2));
                 }
             }
 
@@ -148,6 +179,9 @@ class DashboardController extends AdminController
                 'top_products' => $topProducts,
                 'daily_labels' => array_keys($dailySeries),
                 'daily_values' => array_values($dailySeries),
+                'daily_orders' => array_values($dailyOrders),
+                'daily_net' => array_values($dailyNet),
+                'daily_aov' => array_values($dailyAov),
             ];
         });
 
@@ -167,7 +201,9 @@ class DashboardController extends AdminController
             ->get();
         $pendingPayments = Payment::query()->with('order')->where('status', 'pending')->latest()->limit(5)->get();
         $failedPayments = Payment::query()->with('order')->where('status', 'failed')->latest()->limit(5)->get();
-        $recentActivity = AuditLog::query()->with('user')->latest()->limit(8)->get();
+        $recentActivity = $request->user()?->can('viewAny', AuditLog::class)
+            ? AuditLog::query()->with('user')->latest()->limit(8)->get()
+            : collect();
 
         return view('admin.dashboard', [
             'range' => $range,

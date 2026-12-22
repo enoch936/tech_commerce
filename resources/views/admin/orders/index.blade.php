@@ -3,6 +3,10 @@
 @section('title', 'Orders')
 @section('heading', 'Orders')
 
+@section('page-actions')
+    <x-button href="{{ route('admin.orders.create') }}" icon="plus">Create order</x-button>
+@endsection
+
 @section('content')
     <form method="GET" action="{{ route('admin.orders.index') }}" class="mb-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap" role="search">
         <div>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ app()->getLocale() === 'am' ? 'am' : 'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -30,6 +30,7 @@
       <a class="pill ghost" href="{{ route('orders.index') }}">My orders</a>
       <form method="POST" action="{{ route('logout') }}" style="display:inline">@csrf<button class="pill solid" type="submit">Sign out</button></form>
     @endguest
+    <a class="pill ghost" href="{{ route('locale.switch', app()->getLocale() === 'am' ? 'en' : 'am') }}" aria-label="Switch language">{{ app()->getLocale() === 'am' ? 'EN' : 'አማ' }}</a>
   </div>
 </div></header>
 

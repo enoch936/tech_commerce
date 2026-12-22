@@ -3,6 +3,10 @@
 @section('title', 'Banners')
 @section('heading', 'Banners')
 
+@section('page-actions')
+    <x-button href="{{ route('admin.banners.create') }}" icon="plus">Add banner</x-button>
+@endsection
+
 @section('content')
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <form method="GET" action="{{ route('admin.banners.index') }}" role="search" class="flex flex-wrap items-center gap-2">
@@ -26,8 +30,6 @@
             </select>
             <x-button type="submit" class="">Search</x-button>
         </form>
-
-        <x-button href="{{ route('admin.banners.create') }}">Add banner</x-button>
     </div>
 
     <x-card>
@@ -51,13 +53,13 @@
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($banner, 'sort_order', 0) }}</td>
                                 <td class="px-4 py-3 text-[13px]"><x-badge :type="$banner->is_active ? 'success' : 'neutral'">{{ $banner->is_active ? 'Active' : 'Inactive' }}</x-badge></td>
                                 <td class="px-4 py-3">
-                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="{ confirmOpen: false }">
+                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="confirmDialog">
                                         <a href="{{ route('admin.banners.edit', $banner) }}" class="font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Edit</a>
                                         <form method="POST" action="{{ route('admin.banners.destroy', $banner) }}">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button" @click="confirmOpen = true" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
-                                            <div x-show="confirmOpen" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true"><div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-950"><p class="font-semibold">Delete banner?</p><p class="mt-2 text-[13px] text-zinc-500">{{ $banner->title }}</p><div class="mt-5 flex justify-end gap-2"><button type="button" @click="confirmOpen = false" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div></div></div>
+                                            <button type="button" @click="openConfirm" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
+                                            <div x-show="confirmOpen" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true"><div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-950"><p class="font-semibold">Delete banner?</p><p class="mt-2 text-[13px] text-zinc-500">{{ $banner->title }}</p><div class="mt-5 flex justify-end gap-2"><button type="button" @click="closeConfirm" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div></div></div>
                                         </form>
                                     </div>
                                 </td>

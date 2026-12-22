@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\RejectsUnknownFields;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateInventoryRequest extends FormRequest
 {
+    use RejectsUnknownFields;
+
     public function authorize(): bool
     {
         return true;

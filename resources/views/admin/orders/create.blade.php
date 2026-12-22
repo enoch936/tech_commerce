@@ -1,9 +1,12 @@
 @extends('layouts.admin')
 @section('title','Create manual order')
 @section('heading','Create manual order')
+@section('page-actions')
+    <x-button type="submit" form="manual-order-form">Create order</x-button>
+@endsection
 @section('content')
 <x-card title="Walk-in or phone order">
-<form method="POST" action="{{ route('admin.orders.storeManual') }}" class="grid gap-5 sm:grid-cols-2">@csrf
+<form id="manual-order-form" method="POST" action="{{ route('admin.orders.storeManual') }}" class="grid grid-cols-1 gap-5 sm:grid-cols-2">@csrf
 <x-input name="customer_name" label="Customer name" required/><x-input name="customer_email" label="Email" type="email" required/><x-input name="customer_phone" label="Phone"/><x-input name="city" label="City" value="Addis Ababa"/>
 <x-select name="product_id" label="Product" :options="$products->mapWithKeys(fn($p)=>[$p->id=>$p->name.' — '.$p->sku])" required/>
 <x-input name="quantity" label="Quantity" type="number" value="1" required/><x-input name="shipping_total" label="Shipping fee" type="number" value="0"/>

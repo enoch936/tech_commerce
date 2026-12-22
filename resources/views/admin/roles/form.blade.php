@@ -4,13 +4,13 @@
         : [];
 @endphp
 
-<form method="POST" action="{{ $action }}" class="space-y-6">
+<form id="role-form" method="POST" action="{{ $action }}" class="space-y-6">
     @csrf
     @if ($method)
         @method($method)
     @endif
 
-    <div class="grid gap-5 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <x-input name="name" label="Role name" :value="$role->name ?? null" required />
         <x-input name="slug" label="Slug" :value="$role->slug ?? null" />
     </div>

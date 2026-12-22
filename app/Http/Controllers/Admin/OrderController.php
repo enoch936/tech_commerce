@@ -4,12 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\OrderStatus;
 use App\Exceptions\CommerceException;
+use App\Http\Requests\Admin\RefundOrderRequest;
+use App\Http\Requests\Admin\StoreManualOrderRequest;
+use App\Http\Requests\Admin\StoreNoteRequest;
+use App\Http\Requests\Admin\StoreShipmentRequest;
 use App\Http\Requests\Admin\UpdateOrderStatusRequest;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Shipment;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Support\CsvSanitizer;
 use App\Support\OrderStateMachine;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,21 +88,11 @@ class OrderController extends AdminController
         return view('admin.orders.create', compact('products'));
     }
 
-    public function storeManual(Request $request): RedirectResponse
+    public function storeManual(StoreManualOrderRequest $request): RedirectResponse
     {
         $this->authorize('create', Order::class);
 
-        $data = $request->validate([
-            'customer_name' => ['required', 'string', 'max:255'],
-            'customer_email' => ['required', 'email', 'max:255'],
-            'customer_phone' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-            'shipping_total' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:99'],
-        ]);
+        $data = $request->validated();
 
         $order = DB::transaction(function () use ($data): Order {
             $product = Product::query()->lockForUpdate()->findOrFail((int) $data['product_id']);
@@ -189,15 +185,11 @@ class OrderController extends AdminController
         return redirect()->route('admin.orders.show', $order)->with('success', "Order transitioned to {$target->label()}.");
     }
 
-    public function addShipment(Request $request, Order $order): RedirectResponse
+    public function addShipment(StoreShipmentRequest $request, Order $order): RedirectResponse
     {
         $this->authorize('update', $order);
 
-        $data = $request->validate([
-            'carrier' => ['required', 'string', 'max:100'],
-            'tracking_number' => ['nullable', 'string', 'max:150'],
-            'shipping_cost' => ['nullable', 'numeric', 'min:0'],
-        ]);
+        $data = $request->validated();
 
         $shipment = Shipment::query()->create([
             'order_id' => $order->id,
@@ -221,17 +213,14 @@ class OrderController extends AdminController
         return redirect()->route('admin.orders.show', $order)->with('success', 'Shipment recorded.');
     }
 
-    public function refund(Request $request, Order $order): RedirectResponse
+    public function refund(RefundOrderRequest $request, Order $order): RedirectResponse
     {
-        $this->authorize('delete', $order); // Admin only for refunds (Section 0.5 #15).
-
-        $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.max(0.01, (float) $order->grand_total)],
-            'reason' => ['required', 'string', 'max:500'],
-            'confirm_refund' => ['accepted'],
-        ]);
-
+        /** @var Payment|null $payment */
         $payment = $order->payments()->latest()->first();
+        $this->authorize('refund', $payment ?? new Payment);
+
+        $data = $request->validated();
+
         if (! $payment) {
             return back()->withErrors(['refund' => 'No payment record found to refund.']);
         }
@@ -246,11 +235,11 @@ class OrderController extends AdminController
         return redirect()->route('admin.orders.show', $order)->with('success', 'Refund processed through payment gateway.');
     }
 
-    public function addNote(Request $request, Order $order): RedirectResponse
+    public function addNote(StoreNoteRequest $request, Order $order): RedirectResponse
     {
         $this->authorize('update', $order);
 
-        $data = $request->validate(['note' => ['required', 'string', 'max:1000']]);
+        $data = $request->validated();
         $order->statusHistories()->create([
             'from_status' => $order->status,
             'to_status' => $order->status,
@@ -289,9 +278,9 @@ class OrderController extends AdminController
 
         return response()->streamDownload(function () use ($orders): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Order #', 'Customer', 'Email', 'Status', 'Payment', 'Subtotal', 'Discount', 'Shipping', 'Tax', 'Total', 'Currency', 'Placed At']);
+            fputcsv($out, CsvSanitizer::row(['Order #', 'Customer', 'Email', 'Status', 'Payment', 'Subtotal', 'Discount', 'Shipping', 'Tax', 'Total', 'Currency', 'Placed At']));
             foreach ($orders as $o) {
-                fputcsv($out, [
+                fputcsv($out, CsvSanitizer::row([
                     $o->order_number,
                     $o->customer_name,
                     $o->customer_email,
@@ -304,9 +293,9 @@ class OrderController extends AdminController
                     $o->grand_total,
                     $o->currency,
                     optional($o->placed_at ?? $o->created_at)->toIso8601String(),
-                ]);
+                ]));
             }
             fclose($out);
-        }, 'orders-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+        }, 'orders-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

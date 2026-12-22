@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\UpdateReviewRequest;
 use App\Models\Review;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,14 +38,11 @@ class ReviewController extends AdminController
         return view('admin.reviews.index', compact('reviews'));
     }
 
-    public function update(Request $request, Review $review): RedirectResponse
+    public function update(UpdateReviewRequest $request, Review $review): RedirectResponse
     {
         $this->authorize('update', $review);
 
-        $data = $request->validate([
-            'is_approved' => ['nullable', 'boolean'],
-            'admin_reply' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $data = $request->validated();
 
         $approved = $request->has('is_approved') ? $request->boolean('is_approved') : $review->is_approved;
         $reply = array_key_exists('admin_reply', $data) ? trim((string) $data['admin_reply']) : $review->admin_reply;

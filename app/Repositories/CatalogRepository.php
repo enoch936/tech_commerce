@@ -9,12 +9,15 @@ use App\Models\Coupon;
 use App\Models\HomepageSection;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductOption;
 use App\Models\ProductVariant;
 use App\Models\Review;
 use App\Models\StoreSetting;
+use App\Support\CatalogCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class CatalogRepository
 {
@@ -27,20 +30,18 @@ class CatalogRepository
         $query->when($filters['category_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('category_id', (int) $id));
         $query->when($filters['brand_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('brand_id', (int) $id));
         $query->when($filters['category_slug'] ?? null, function (Builder $q, string $slug): Builder {
-            return $q->whereIn('category_id', Category::query()->where('slug', $slug)->select('id'));
+            $categoryIds = $this->categoryAndDescendantIds($slug);
+
+            return $q->whereIn('category_id', $categoryIds);
         });
         $query->when($filters['category'] ?? null, function (Builder $q, string $category): Builder {
             $trimmed = trim($category);
             if ($trimmed === '' || strcasecmp($trimmed, 'All') === 0) {
                 return $q;
             }
+            $categoryIds = $this->categoryAndDescendantIds($trimmed);
 
-            return $q->whereIn('category_id', Category::query()
-                ->where(function (Builder $catQuery) use ($trimmed): void {
-                    $catQuery->where('slug', $trimmed)
-                        ->orWhere('name', $trimmed);
-                })
-                ->select('id'));
+            return $categoryIds === [] ? $q->whereRaw('1 = 0') : $q->whereIn('category_id', $categoryIds);
         });
         $query->when(isset($filters['in_stock']) && filter_var($filters['in_stock'], FILTER_VALIDATE_BOOLEAN), function (Builder $q): Builder {
             return $q->where('is_in_stock', 1);
@@ -58,6 +59,12 @@ class CatalogRepository
             $term = trim($search);
             if ($term === '') {
                 return $q;
+            }
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+                return $q->whereRaw(
+                    'MATCH(name, short_description, description) AGAINST (? IN NATURAL LANGUAGE MODE)',
+                    [$term],
+                );
             }
 
             return $q->where(function (Builder $inner) use ($term): void {
@@ -83,12 +90,12 @@ class CatalogRepository
     /** @return Collection<int, Product> */
     public function featuredProducts(int $limit = 8): Collection
     {
-        return Product::query()
+        return CatalogCache::remember("featured:{$limit}", static fn (): Collection => Product::query()
             ->where('is_active', 1)
             ->where('is_featured', 1)
             ->orderByDesc('published_at')
             ->limit($limit)
-            ->get();
+            ->get());
     }
 
     public function findProduct(int $id): ?Product
@@ -113,7 +120,17 @@ class CatalogRepository
 
     public function variants(int $productId): Collection
     {
-        return ProductVariant::query()->where('product_id', $productId)->where('is_active', 1)->orderBy('id')->get();
+        return ProductVariant::query()->with('optionValues')->where('product_id', $productId)->where('is_active', 1)->orderBy('id')->get();
+    }
+
+    /** @return Collection<int, ProductOption> */
+    public function options(int $productId): Collection
+    {
+        return ProductOption::query()
+            ->with('values')
+            ->where('product_id', $productId)
+            ->orderBy('sort_order')
+            ->get();
     }
 
     public function reviews(int $productId): Collection
@@ -122,9 +139,39 @@ class CatalogRepository
     }
 
     /** @return Collection<int, Category> */
+    private function categoryAndDescendantIds(string $slugOrName): array
+    {
+        $root = Category::query()
+            ->where('slug', $slugOrName)
+            ->orWhere('name', $slugOrName)
+            ->first();
+        if (! $root) {
+            return [];
+        }
+
+        $ids = [(int) $root->id];
+        $pending = $ids;
+        while ($pending !== []) {
+            $children = Category::query()
+                ->whereIn('parent_id', $pending)
+                ->where('is_active', 1)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $newIds = array_values(array_diff($children, $ids));
+            if ($newIds === []) {
+                break;
+            }
+            $ids = array_values(array_unique(array_merge($ids, $newIds)));
+            $pending = $newIds;
+        }
+
+        return $ids;
+    }
+
     public function categories(): Collection
     {
-        return Category::query()->where('is_active', 1)->orderBy('sort_order')->get();
+        return CatalogCache::remember('categories', static fn (): Collection => Category::query()->where('is_active', 1)->orderBy('sort_order')->get());
     }
 
     public function findCategory(int $id): ?Category
@@ -144,24 +191,29 @@ class CatalogRepository
 
     public function banners(): Collection
     {
-        return Banner::query()->where('is_active', 1)->orderBy('sort_order')->get();
+        return CatalogCache::remember('banners', static fn (): Collection => Banner::query()->where('is_active', 1)->orderBy('sort_order')->get());
     }
 
     public function sections(): Collection
     {
-        return HomepageSection::query()->where('is_active', 1)->orderBy('sort_order')->get();
+        return CatalogCache::remember('sections', static fn (): Collection => HomepageSection::query()->where('is_active', 1)->orderBy('sort_order')->get());
     }
 
     public function settings(): Collection
     {
-        return StoreSetting::query()->where('is_public', 1)->orderBy('id')->get();
+        return CatalogCache::remember('public_settings', static fn (): Collection => StoreSetting::query()->where('is_public', 1)->orderBy('id')->get());
     }
 
     public function setting(string $key, ?string $default = null): ?string
     {
-        $setting = StoreSetting::query()->where('key', $key)->first();
+        $sentinel = '__ET_MISSING__';
+        $cached = CatalogCache::remember('setting:'.md5($key), static function () use ($key, $sentinel): string {
+            $setting = StoreSetting::query()->where('key', $key)->first();
 
-        return $setting ? (string) data_get($setting, 'value', $default) : $default;
+            return $setting ? (string) data_get($setting, 'value', $sentinel) : $sentinel;
+        });
+
+        return $cached === $sentinel ? $default : $cached;
     }
 
     public function floatSetting(string $key, float $default = 0.0): float

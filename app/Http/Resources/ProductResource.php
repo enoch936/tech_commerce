@@ -29,6 +29,7 @@ class ProductResource extends JsonResource
             'category' => data_get($this, 'category'),
             'brand' => data_get($this, 'brand'),
             'images' => data_get($this, 'images', []),
+            'options' => data_get($this, 'options', []),
             'variants' => data_get($this, 'variants', []),
             'reviews' => data_get($this, 'reviews', []),
         ];

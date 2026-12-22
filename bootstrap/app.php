@@ -2,8 +2,11 @@
 
 use App\Exceptions\ImageProcessingUnavailableException;
 use App\Exceptions\InvalidUploadException;
+use App\Http\Middleware\EnsureAdminTwoFactor;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureSessionActive;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,8 +21,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
         $middleware->append(SecurityHeaders::class);
+        $middleware->web(append: [
+            EnsureSessionActive::class,
+            SetLocale::class,
+        ]);
         $middleware->alias([
             'role' => EnsureRole::class,
+            'admin.2fa' => EnsureAdminTwoFactor::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -15,7 +15,10 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ProductImage;
+use App\Models\ProductVariant;
 use App\Models\Promotion;
+use App\Models\Refund;
 use App\Models\Review;
 use App\Models\Role;
 use App\Models\StoreSetting;
@@ -38,9 +41,11 @@ use App\Policies\ReviewPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StoreSettingPolicy;
 use App\Policies\UserPolicy;
-use App\Support\PhpVersionGuard;
 use App\Services\AdminLiveStateService;
 use App\Services\AdminNotificationService;
+use App\Support\CatalogCache;
+use App\Support\PhpVersionGuard;
+use App\Support\ProductionConfigGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -55,7 +60,13 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        PhpVersionGuard::check(PHP_VERSION, (string) $this->app->environment());
+        $environment = (string) $this->app->environment();
+        PhpVersionGuard::check(PHP_VERSION, $environment);
+        ProductionConfigGuard::check(
+            $environment,
+            (bool) config('app.debug', false),
+            is_string(config('app.key')) ? config('app.key') : null,
+        );
 
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
@@ -106,6 +117,8 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        $this->registerCacheInvalidation();
+
         View::composer('layouts.admin', function (ViewInstance $view): void {
             $user = auth()->user();
 
@@ -124,7 +137,24 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('acct:'.strtolower((string) $request->input('email', '')).'|'.$request->ip()),
         ]);
 
+        RateLimiter::for('two-factor', function (Request $request): array {
+            $user = $request->user();
+            $userKey = $request->session()->get('login.2fa.user_id') ?? ($user !== null ? $user->id : 'anon');
+
+            return [
+                Limit::perMinute(6)->by('2fa-ip:'.$request->ip()),
+                Limit::perMinute(5)->by('2fa-u:'.$userKey),
+            ];
+        });
+
         RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(5)->by('ip:'.$request->ip()));
+
+        RateLimiter::for('contact', fn (Request $request): Limit => Limit::perMinute(5)->by('contact:'.$request->ip()));
+
+        RateLimiter::for('order-track', fn (Request $request): array => [
+            Limit::perMinute(10)->by('track-ip:'.$request->ip()),
+            Limit::perMinute(5)->by('track-ord:'.strtolower(trim((string) $request->input('order_number', ''))).'|'.$request->ip()),
+        ]);
 
         RateLimiter::for('password-reset', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
@@ -152,5 +182,38 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin', fn (Request $request): Limit => Limit::perMinute(120)->by(
             $request->user() ? 'adm:'.$request->user()->id : 'ip:'.$request->ip()
         ));
+    }
+
+    private function registerCacheInvalidation(): void
+    {
+        $catalogModels = [
+            Product::class,
+            ProductImage::class,
+            ProductVariant::class,
+            Category::class,
+            Brand::class,
+            Banner::class,
+            HomepageSection::class,
+            StoreSetting::class,
+            Review::class,
+            Inventory::class,
+            DeliveryZone::class,
+            Coupon::class,
+            Promotion::class,
+        ];
+
+        foreach ($catalogModels as $modelClass) {
+            $modelClass::saved(static fn () => CatalogCache::invalidate());
+            $modelClass::deleted(static fn () => CatalogCache::invalidate());
+
+            if (method_exists($modelClass, 'restored')) {
+                $modelClass::restored(static fn () => CatalogCache::invalidate());
+            }
+        }
+
+        foreach ([Order::class, Payment::class, Refund::class, User::class] as $dashboardModel) {
+            $dashboardModel::saved(static fn () => CatalogCache::invalidateDashboard());
+            $dashboardModel::deleted(static fn () => CatalogCache::invalidateDashboard());
+        }
     }
 }

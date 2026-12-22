@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
@@ -18,6 +19,7 @@ class SecurityHeaders
         $nonce = base64_encode(random_bytes(16));
         $request->attributes->set('csp_nonce', $nonce);
         View::share('cspNonce', $nonce);
+        Vite::useCspNonce($nonce);
 
         /** @var Response $response */
         $response = $next($request);
@@ -48,11 +50,12 @@ class SecurityHeaders
             $viteWebSocketSources = app()->environment(['local', 'testing'])
                 ? ' ws://localhost:5173 ws://127.0.0.1:5173'
                 : '';
+
             return implode('; ', [
                 "default-src 'self'",
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net{$viteSources}",
+                "script-src 'self' 'nonce-{$nonce}'{$viteSources}",
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{$viteSources}",
-                "font-src 'self' https://fonts.gstatic.com data:",
+                "font-src 'self' https://fonts.gstatic.com data:{$viteSources}",
                 "img-src 'self' https: data: blob:",
                 "connect-src 'self'{$viteWebSocketSources}",
                 "frame-ancestors 'none'",

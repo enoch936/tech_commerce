@@ -16,4 +16,14 @@ class AuditLogPolicy extends AdminPolicy
     {
         return $this->admin($user);
     }
+
+    public function export(User $user): bool
+    {
+        return $this->admin($user);
+    }
+
+    public function revokeSession(User $user): bool
+    {
+        return $this->admin($user);
+    }
 }

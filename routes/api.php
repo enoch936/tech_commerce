@@ -39,7 +39,7 @@ Route::middleware('throttle:checkout')->group(function (): void {
 });
 
 Route::get('/payments/gateways', [PaymentController::class, 'gateways'])->name('api.payments.gateways');
-Route::post('/orders/track', [OrderController::class, 'track'])->middleware('throttle:search')->name('api.orders.track');
+Route::post('/orders/track', [OrderController::class, 'track'])->middleware('throttle:order-track')->name('api.orders.track');
 
 Route::middleware('throttle:payment-confirm')->group(function (): void {
     Route::post('/payments/{order}/confirm', [PaymentController::class, 'confirm'])->whereNumber('order')->name('api.payments.confirm');

@@ -58,6 +58,15 @@ document.addEventListener("click", e => {
     selColor = col.dataset.col;
     $$("[data-col]").forEach(b => b.classList.toggle("on", b === col));
     setTint(selColor);
+    if (cur && col.dataset.colId) {
+      const match = Array.isArray(cur.images)
+        ? cur.images.find(image => Number(image.colour_option_value_id) === Number(col.dataset.colId))
+        : null;
+      if (match) {
+        const pdImage = $("pdImg")?.querySelector("img");
+        if (pdImage) pdImage.src = safeUrl(match.url);
+      }
+    }
     return;
   }
   const vr = t.closest("[data-var]");

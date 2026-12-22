@@ -10,11 +10,18 @@ function renderProductDetail(p) {
     : null;
   const displayPrice = activeVariant ? Number(activeVariant.price || p.price) : p.price;
 
-  const variantHtml = Array.isArray(p.variants) && p.variants.length > 0
-    ? `<div class="lbl">Option<span id="vName">${esc(activeVariant ? activeVariant.name : "")}</span></div>
-       <div class="opts" id="vars">${p.variants.map((v, idx) => `<button class="opt ${idx === 0 ? "on" : ""}" type="button" data-var="${Number(v.id)}" data-vprice="${Number(v.price || p.price)}" data-vname="${esc(v.name || "Option")}">${esc(v.name || "Option")}</button>`).join("")}</div>`
+  const colourOption = Array.isArray(p.options)
+    ? p.options.find(option => option.type === "colour")
+    : null;
+  const colourHtml = colourOption
+    ? `<div class="lbl">${esc(colourOption.name)}<span id="cName">${esc(colourOption.values[0]?.value || "")}</span></div>
+       <div class="opts" id="cols">${colourOption.values.map((value, idx) => `<button class="dot ${idx === 0 ? "on" : ""}" type="button" style="background:${safeHex(value.hex || "#2563eb")}" data-col="${esc(value.value)}" data-col-id="${Number(value.id)}" aria-label="${esc(value.value)}"></button>`).join("")}</div>`
     : `<div class="lbl">Colour<span id="cName">Graphite</span></div>
        <div class="opts" id="cols">${COLORS.map(c => `<button class="dot ${c[0] === "Graphite" ? "on" : ""}" type="button" style="background:${safeHex(c[1])}" data-col="${esc(c[0])}" aria-label="${esc(c[0])}"></button>`).join("")}</div>`;
+  const variantHtml = Array.isArray(p.variants) && p.variants.length > 0
+    ? `${colourHtml}<div class="lbl">Option<span id="vName">${esc(activeVariant ? activeVariant.name : "")}</span></div>
+       <div class="opts" id="vars">${p.variants.map((v, idx) => `<button class="opt ${idx === 0 ? "on" : ""}" type="button" data-var="${Number(v.id)}" data-vprice="${Number(v.price || p.price)}" data-vname="${esc(v.name || "Option")}">${esc(v.name || "Option")}</button>`).join("")}</div>`
+    : colourHtml;
 
   const pdEl = $("pd");
   if (!pdEl) return;

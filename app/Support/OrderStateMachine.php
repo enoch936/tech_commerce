@@ -24,7 +24,7 @@ final class OrderStateMachine
             return true;
         }
 
-        return in_array($to->value, self::TRANSITIONS[$from->value] ?? [], true);
+        return in_array($to->value, self::TRANSITIONS[$from->value], true);
     }
 
     /**
@@ -32,9 +32,12 @@ final class OrderStateMachine
      */
     public static function allowedNext(OrderStatus $from): array
     {
-        return array_values(array_filter(array_map(
-            static fn (string $value): ?OrderStatus => OrderStatus::tryFrom($value),
-            self::TRANSITIONS[$from->value] ?? [],
-        )));
+        $next = [];
+
+        foreach (self::TRANSITIONS[$from->value] as $value) {
+            $next[] = OrderStatus::from($value);
+        }
+
+        return $next;
     }
 }

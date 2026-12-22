@@ -2,11 +2,15 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\RejectsUnknownFields;
+use App\Rules\SafeUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
+    use RejectsUnknownFields;
+
     public function authorize(): bool
     {
         return true;
@@ -32,7 +36,7 @@ class UpdateProductRequest extends FormRequest
             'stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'badge' => ['nullable', 'string', 'max:50'],
-            'primary_image_url' => ['nullable', 'string', 'max:2048'],
+            'primary_image_url' => ['nullable', 'string', 'max:2048', new SafeUrl],
             'published_at' => ['nullable', 'date'],
             'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
@@ -61,6 +65,16 @@ class UpdateProductRequest extends FormRequest
             'variants.*.price' => ['required_with:variants', 'numeric', 'min:0', 'max:99999999.99'],
             'variants.*.stock_quantity' => ['required_with:variants', 'integer', 'min:0', 'max:1000000'],
             'variants.*.is_active' => ['nullable', 'boolean'],
+            'variants.*.compare_at_price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'variants.*.barcode' => ['nullable', 'string', 'max:100'],
+            'variants.*.attributes' => ['nullable', 'array', 'max:50'],
+            'variants.*.attributes.*' => ['nullable', 'string', 'max:255'],
+            'options' => ['nullable', 'array', 'max:20'],
+            'options.*.name' => ['required_with:options', 'string', 'max:100'],
+            'options.*.type' => ['nullable', 'string', 'in:text,colour'],
+            'options.*.values' => ['required_with:options', 'array', 'min:1', 'max:100'],
+            'options.*.values.*.value' => ['required', 'string', 'max:255'],
+            'options.*.values.*.hex' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ];
     }
 }

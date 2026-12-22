@@ -7,8 +7,10 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Refund;
 use App\Models\User;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -40,7 +42,7 @@ class ReportController extends AdminController
         $topCustomers = User::query()
             ->withCount('orders')
             ->withSum('orders as total_spend', 'grand_total')
-            ->having('orders_count', '>', 0)
+            ->whereHas('orders')
             ->orderByDesc('total_spend')
             ->limit(10)
             ->get();
@@ -69,22 +71,29 @@ class ReportController extends AdminController
     {
         $this->authorize('viewAny', Payment::class);
 
-        return response()->streamDownload(function () use ($type): void {
+        $safeType = match ($type) {
+            'low-stock', 'sales', 'orders' => $type,
+            default => abort(404),
+        };
+
+        return response()->streamDownload(function () use ($safeType): void {
             $out = fopen('php://output', 'w');
 
-            if ($type === 'low-stock') {
-                fputcsv($out, ['Product', 'SKU', 'Available', 'Reserved', 'Threshold']);
+            if ($safeType === 'low-stock') {
+                fputcsv($out, CsvSanitizer::row(['Product', 'SKU', 'Available', 'Reserved', 'Threshold']));
                 foreach (Inventory::query()->with('product')->whereColumn('quantity', '<=', 'low_stock_threshold')->get() as $inv) {
-                    fputcsv($out, [$inv->product?->name, $inv->sku, $inv->quantity, $inv->reserved, $inv->low_stock_threshold]);
+                    /** @var Product|null $product */
+                    $product = $inv->product;
+                    fputcsv($out, CsvSanitizer::row([$product?->name, $inv->sku, $inv->quantity, $inv->reserved, $inv->low_stock_threshold]));
                 }
             } else {
-                fputcsv($out, ['Order #', 'Date', 'Status', 'Subtotal', 'Discount', 'Shipping', 'Tax', 'Total']);
+                fputcsv($out, CsvSanitizer::row(['Order #', 'Date', 'Status', 'Subtotal', 'Discount', 'Shipping', 'Tax', 'Total']));
                 foreach (Order::query()->latest()->get() as $o) {
-                    fputcsv($out, [$o->order_number, optional($o->created_at)->toDateString(), $o->status, $o->subtotal, $o->discount_total, $o->shipping_total, $o->tax_total, $o->grand_total]);
+                    fputcsv($out, CsvSanitizer::row([$o->order_number, optional($o->created_at)->toDateString(), $o->status, $o->subtotal, $o->discount_total, $o->shipping_total, $o->tax_total, $o->grand_total]));
                 }
             }
 
             fclose($out);
-        }, "report-{$type}-".date('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+        }, "report-{$safeType}-".date('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

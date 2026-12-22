@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -34,33 +35,61 @@ class WebAuthController extends Controller
 
         $email = strtolower(trim($credentials['email']));
         $lockKey = 'web_lockout:'.hash('sha256', Str::lower($email).'|'.(string) $request->ip());
+        $accountLockKey = 'web_acct_lockout:'.hash('sha256', Str::lower($email));
         $maxAttempts = (int) config('auth.lockout_max_attempts', 5);
+        $accountMaxAttempts = (int) config('auth.lockout_account_max_attempts', 10);
         $decaySeconds = (int) config('auth.lockout_decay_seconds', 900);
 
-        if (RateLimiter::tooManyAttempts($lockKey, $maxAttempts)) {
-            $audit->record('web_login_locked', null, null, ['email_hash' => hash('sha256', $email)]);
+        if (RateLimiter::tooManyAttempts($lockKey, $maxAttempts) || RateLimiter::tooManyAttempts($accountLockKey, $accountMaxAttempts)) {
+            $lockedUser = User::query()->where('email', $email)->first();
+            $audit->record('web_login_locked', $lockedUser, null, ['email_hash' => hash('sha256', $email)], $lockedUser ? (int) $lockedUser->id : null);
+            $this->notifyLockout($lockedUser, $request->ip(), 'web');
 
             return back()->withErrors(['email' => 'Too many login attempts. Please try again later.'])->onlyInput('email');
         }
 
         $guestToken = $request->cookie('cart_token');
         $user = User::query()->where('email', $email)->first();
+        $passwordMatches = $user
+            ? Hash::check($credentials['password'], (string) $user->password)
+            : Hash::check($credentials['password'], '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
 
-        if ($user && data_get($user, 'is_active') === false) {
-            RateLimiter::hit($lockKey, $decaySeconds);
-            $audit->record('web_login_failed', $user, null, ['reason' => 'inactive'], (int) $user->id);
+        if (! $user || ! $passwordMatches || ! $user->is_active) {
+            $ipAttempts = RateLimiter::hit($lockKey, $decaySeconds);
+            $acctAttempts = RateLimiter::hit($accountLockKey, $decaySeconds);
+            $reason = ($user && ! $user->is_active) ? 'inactive' : 'invalid_credentials';
+            $audit->record('web_login_failed', $user, null, ['email_hash' => hash('sha256', $email), 'reason' => $reason], $user ? (int) $user->id : null);
 
-            return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
-        }
-
-        if (! Auth::attempt(['email' => $email, 'password' => $credentials['password']], $request->boolean('remember'))) {
-            RateLimiter::hit($lockKey, $decaySeconds);
-            $audit->record('web_login_failed', $user, null, ['email_hash' => hash('sha256', $email)], $user ? (int) $user->id : null);
+            if ($ipAttempts >= $maxAttempts || $acctAttempts >= $accountMaxAttempts) {
+                $audit->record('web_login_locked', $user, null, ['email_hash' => hash('sha256', $email)], $user ? (int) $user->id : null);
+                $this->notifyLockout($user, $request->ip(), 'web');
+            }
 
             return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
         }
 
         RateLimiter::clear($lockKey);
+        RateLimiter::clear($accountLockKey);
+
+        if (Hash::needsRehash((string) $user->password)) {
+            $user->forceFill(['password' => Hash::make($credentials['password'])])->save();
+        }
+
+        if ($user->hasTwoFactorEnabled()) {
+            $intended = $request->session()->pull('url.intended');
+            $request->session()->regenerate();
+            $request->session()->put([
+                'login.2fa.user_id' => $user->id,
+                'login.2fa.remember' => $request->boolean('remember'),
+                'login.2fa.intended' => is_string($intended) ? $intended : null,
+                'login.2fa.expires_at' => time() + 300,
+            ]);
+            $audit->record('web_login_2fa_challenged', $user, null, ['channel' => 'web'], (int) $user->id);
+
+            return redirect()->route('two-factor.challenge');
+        }
+
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         $authenticated = $request->user();
@@ -153,5 +182,28 @@ class WebAuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('home');
+    }
+
+    private function notifyLockout(?User $user, ?string $ip, string $channel): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        Log::warning('Account temporarily locked out after repeated failed sign-in attempts.', [
+            'user_id' => $user->id,
+            'channel' => $channel,
+            'ip' => $ip,
+        ]);
+
+        if ($user->hasRole('admin') || $user->hasRole('staff')) {
+            $user->notifications()->create([
+                'type' => 'admin_account_locked',
+                'channel' => 'admin',
+                'title' => 'Account lockout alert',
+                'message' => 'Repeated failed sign-in attempts triggered a temporary lockout from '.$ip.'.',
+                'data' => ['ip' => $ip, 'channel' => $channel, 'url' => route('admin.audit.index', ['tab' => 'logins'])],
+            ]);
+        }
     }
 }

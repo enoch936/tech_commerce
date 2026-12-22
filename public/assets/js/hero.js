@@ -1,6 +1,7 @@
 /* ============ HERO: scroll-driven laptop ============ */
 const stageTrack=$("stageTrack"),rig=$("rig"),laptop=$("laptop"),lid=$("lid"),deck=$("deck"),shadow=$("shadow");
 const c1=$("copy1"),c2=$("copy2"),c3=$("copy3"),hint=$("hint"),slides=$$(".slide");
+const wordmark=$("easytechWordmark"),wordLetters=wordmark ? $$("span",wordmark) : [];
 let lastSlide=0;
 function heroFrame(){
   const r=stageTrack.getBoundingClientRect(),h=r.height-innerHeight;
@@ -8,6 +9,21 @@ function heroFrame(){
   /* beat 1: headline up, laptop closed & small, 0-.16 */
   const a=ease(seg(t,0,.16));
   c1.style.opacity=1-a;c1.style.transform=`translateY(${-a*60}px) scale(${1-a*.05})`;
+  if(wordmark){
+    const intro=ease(seg(t,0,.34));
+    const turn=ease(seg(t,.42,.8));
+    const out=ease(seg(t,.84,1));
+    wordmark.style.transform=`translate(-50%,-50%) translateY(${lerp(34,-4,intro)+Math.sin(turn*Math.PI)*-20-out*60}px) scale(${lerp(.62,1,intro)*lerp(1,.9,out)}) rotateX(${lerp(18,-8,turn)}deg) rotateY(${lerp(-35,325,turn)}deg)`;
+    wordmark.style.opacity=1-out;
+    wordLetters.forEach((letter,index)=>{
+      if(REDUCE){letter.style.opacity="1";letter.style.transform="none";return}
+      const delay=index*(.09);
+      const letterIntro=ease(seg(t,0,.34));
+      const stagger=ease(seg(t,delay,delay+.12));
+      letter.style.opacity=stagger;
+      letter.style.transform=`translateY(${lerp(22,0,stagger)}px) rotateY(${lerp(-90,360,turn)}deg)`;
+    });
+  }
   /* beat 2: lid opens, laptop rises, .12-.4 */
   const open=ease(seg(t,.12,.42));
   /* beat 3: turns round, floats, .42-.78 */
@@ -26,11 +42,9 @@ function heroFrame(){
   shadow.style.transform=`scaleX(${lerp(.7,1,open)-Math.sin(turn*Math.PI)*.15})`;
   /* copy for beats 2 & 3 */
   const in2=ease(seg(t,.14,.26))*(1-ease(seg(t,.4,.5)));
-  c2.style.opacity=in2;c2.style.transform=`translateY(${(1-in2)*30}px)`;
-  c2.style.alignItems="start";c2.style.paddingTop="13vh";
+  if(c2){c2.style.opacity=in2;c2.style.transform=`translateY(${(1-in2)*30}px)`;c2.style.alignItems="start";c2.style.paddingTop="13vh"}
   const in3=ease(seg(t,.56,.68))*(1-ease(seg(t,.8,.9)));
-  c3.style.opacity=in3;c3.style.transform=`translateY(${(1-in3)*30}px)`;
-  c3.style.alignItems="start";c3.style.paddingTop="12vh";
+  if(c3){c3.style.opacity=in3;c3.style.transform=`translateY(${(1-in3)*30}px)`;c3.style.alignItems="start";c3.style.paddingTop="12vh"}
   /* floating spec tags appear while it's open and facing front */
   $("tagA").classList.toggle("show",t>.34&&t<.5);
   $("tagB").classList.toggle("show",t>.36&&t<.5);

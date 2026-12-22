@@ -34,14 +34,14 @@ class PaymentRepository
         return Payment::query()->where('order_id', $orderId)->latest()->first();
     }
 
-    public function findTransaction(string $reference, ?string $gateway = null): ?PaymentTransaction
+    public function findTransaction(string $reference, ?string $gateway = null, ?string $type = null): ?PaymentTransaction
     {
-        return $this->transactionQuery($reference, $gateway)->first();
+        return $this->transactionQuery($reference, $gateway, $type)->first();
     }
 
-    public function lockTransaction(string $reference, ?string $gateway = null): ?PaymentTransaction
+    public function lockTransaction(string $reference, ?string $gateway = null, ?string $type = null): ?PaymentTransaction
     {
-        return $this->transactionQuery($reference, $gateway)->lockForUpdate()->first();
+        return $this->transactionQuery($reference, $gateway, $type)->lockForUpdate()->first();
     }
 
     public function createPayment(array $data): Payment
@@ -76,14 +76,27 @@ class PaymentRepository
         return Refund::query()->where('payment_id', $paymentId)->latest()->get();
     }
 
-    private function transactionQuery(string $reference, ?string $gateway)
+    public function refundedTotal(int $paymentId): float
+    {
+        return round((float) Refund::query()->where('payment_id', $paymentId)->sum('amount'), 2);
+    }
+
+    private function transactionQuery(string $reference, ?string $gateway, ?string $type = null)
     {
         $query = PaymentTransaction::query();
 
         if ($gateway !== null) {
-            return $query->where('idempotency_key', self::key($gateway, $reference));
+            $key = $type !== null ? self::key($gateway, $type.':'.$reference) : self::key($gateway, $reference);
+
+            return $query->where('idempotency_key', $key);
         }
 
-        return $query->where('gateway_reference', $reference);
+        $query->where('gateway_reference', $reference);
+
+        if ($type !== null) {
+            $query->where('type', $type);
+        }
+
+        return $query;
     }
 }

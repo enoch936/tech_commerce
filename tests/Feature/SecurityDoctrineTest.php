@@ -10,10 +10,12 @@ use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\SecureUploadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -157,6 +159,24 @@ class SecurityDoctrineTest extends TestCase
         $this->assertSame(0, (int) $inventory->fresh()->reserved);
         $this->assertSame(1, PaymentTransaction::where('gateway_reference', 'VALID-REF-1')->count());
         $this->assertTrue(AuditLog::where('event', 'webhook_replay_rejected')->exists());
+    }
+
+    public function test_audit_hash_chain_detects_tampered_entries(): void
+    {
+        $logger = app(AuditLogger::class);
+        $logger->record('chain_test_first', null, null, ['status' => 'safe']);
+        $logger->record('chain_test_second', null, null, ['status' => 'safe']);
+
+        $first = AuditLog::query()->orderBy('id')->firstOrFail();
+        $this->assertSame(2, $logger->verifyChain()['checked']);
+
+        DB::table('audit_logs')
+            ->where('id', $first->id)
+            ->update(['new_values' => json_encode(['status' => 'changed'])]);
+
+        $verification = $logger->verifyChain();
+        $this->assertFalse($verification['valid']);
+        $this->assertSame((int) $first->id, $verification['broken_id']);
     }
 
     public function test_webhook_amount_mismatch_is_rejected_and_logged(): void
@@ -331,8 +351,22 @@ class SecurityDoctrineTest extends TestCase
         $adminResponse = $this->actingAs($this->admin())->get('/admin');
         $adminResponse->assertOk();
         $adminCsp = (string) $adminResponse->headers->get('Content-Security-Policy');
+        $adminScriptPolicy = array_values(array_filter(
+            explode(';', $adminCsp),
+            fn ($directive) => str_starts_with(trim($directive), 'script-src '),
+        ))[0] ?? '';
         $this->assertStringContainsString('http://127.0.0.1:5173', $adminCsp);
         $this->assertStringContainsString('ws://127.0.0.1:5173', $adminCsp);
+        $adminFontPolicy = array_values(array_filter(
+            explode(';', $adminCsp),
+            fn ($directive) => str_starts_with(trim($directive), 'font-src '),
+        ))[0] ?? '';
+        $this->assertStringContainsString('http://127.0.0.1:5173', $adminFontPolicy);
+        $this->assertStringContainsString("script-src 'self' 'nonce-", $adminScriptPolicy);
+        $this->assertStringNotContainsString("'unsafe-inline'", $adminScriptPolicy);
+        $this->assertStringNotContainsString("'unsafe-eval'", $adminScriptPolicy);
+        $this->assertStringNotContainsString('cdn.tailwindcss.com', $adminCsp);
+        $this->assertStringNotContainsString('cdn.jsdelivr.net', $adminCsp);
 
         $this->assertNotContains('*', (array) config('cors.allowed_origins'));
         $corsResp = $this->getJson('/api/catalog/categories', ['Origin' => 'https://evil.attacker.test']);

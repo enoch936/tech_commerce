@@ -246,9 +246,10 @@ class PaymentService
             throw new PaymentException('The webhook did not include a payment reference.');
         }
 
-        $existing = $this->payments->findTransaction($reference, $gatewayKey);
+        $existing = $this->payments->findTransaction($reference, $gatewayKey, 'webhook')
+            ?? $this->payments->findTransaction($reference, $gatewayKey);
 
-        if ($existing) {
+        if ($existing && ($existing->type === 'webhook' || $existing->status !== PaymentStatus::Pending->value)) {
             $this->audit->record('webhook_replay_rejected', null, null, [
                 'gateway' => $gatewayKey,
                 'reference' => $reference,
@@ -264,9 +265,10 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($payload, $verifiedRemote, $reference, $gatewayKey): array {
-            $duplicate = $this->payments->lockTransaction($reference, $gatewayKey);
+            $duplicate = $this->payments->lockTransaction($reference, $gatewayKey, 'webhook')
+                ?? $this->payments->lockTransaction($reference, $gatewayKey);
 
-            if ($duplicate) {
+            if ($duplicate && ($duplicate->type === 'webhook' || $duplicate->status !== PaymentStatus::Pending->value)) {
                 return $this->duplicateResult($duplicate);
             }
 
@@ -343,9 +345,36 @@ class PaymentService
 
     public function refund(Payment $payment, float $amount, string $reason = ''): array
     {
-        $gatewayKey = strtolower((string) (data_get($payment, 'payment_gateway') ?: 'sandbox'));
+        $amount = round($amount, 2);
+
+        if ($amount <= 0.0) {
+            throw new PaymentException('Refund amount must be greater than zero.', 422);
+        }
+
+        $paymentId = (int) data_get($payment, 'id', 0);
+        $lockedPayment = DB::transaction(function () use ($paymentId, $amount): Payment {
+            $locked = $this->payments->lock($paymentId);
+            if (! $locked) {
+                throw new PaymentException('Payment record not found.', 404);
+            }
+
+            $status = PaymentStatus::tryFrom((string) $locked->status);
+            if (! in_array($status, [PaymentStatus::Captured, PaymentStatus::Refunded], true)) {
+                throw new PaymentException('Only captured payments can be refunded.', 422);
+            }
+
+            $alreadyRefunded = $this->payments->refundedTotal($paymentId);
+            $remaining = round((float) $locked->amount - $alreadyRefunded, 2);
+            if ($amount > $remaining + 0.009) {
+                throw new PaymentException('Refund amount exceeds the remaining refundable balance.', 422);
+            }
+
+            return $locked;
+        });
+
+        $gatewayKey = strtolower((string) (data_get($lockedPayment, 'payment_gateway') ?: 'sandbox'));
         $gateway = $this->gateways->resolve($gatewayKey);
-        $result = $gateway->refund((string) data_get($payment, 'gateway_reference', ''), $amount, $reason);
+        $result = $gateway->refund((string) data_get($lockedPayment, 'gateway_reference', ''), $amount, $reason);
         $reference = (string) (data_get($result, 'reference') ?: 'RF-'.strtoupper(Str::random(12)));
 
         $existing = $this->payments->findTransaction($reference, $gatewayKey);
@@ -354,12 +383,20 @@ class PaymentService
             return $this->duplicateResult($existing);
         }
 
-        return DB::transaction(function () use ($payment, $gatewayKey, $reference, $amount, $reason, $result): array {
+        return DB::transaction(function () use ($lockedPayment, $gatewayKey, $reference, $amount, $reason, $result): array {
+            $fresh = $this->payments->lock((int) $lockedPayment->id) ?? $lockedPayment;
+            $alreadyRefunded = $this->payments->refundedTotal((int) $fresh->id);
+            $remaining = round((float) $fresh->amount - $alreadyRefunded, 2);
+
+            if ($amount > $remaining + 0.009) {
+                throw new PaymentException('Refund amount exceeds the remaining refundable balance.', 422);
+            }
+
             $refund = $this->payments->createRefund([
-                'order_id' => data_get($payment, 'order_id'),
-                'payment_id' => data_get($payment, 'id'),
-                'amount' => round($amount, 2),
-                'currency' => data_get($payment, 'currency') ?: 'ETB',
+                'order_id' => data_get($fresh, 'order_id'),
+                'payment_id' => data_get($fresh, 'id'),
+                'amount' => $amount,
+                'currency' => data_get($fresh, 'currency') ?: 'ETB',
                 'status' => 'completed',
                 'reason' => $reason,
                 'gateway_reference' => $reference,
@@ -368,10 +405,10 @@ class PaymentService
                 'refunded_at' => now(),
             ]);
 
-            $this->recordTransaction($payment, $gatewayKey, $reference, 'refund', PaymentStatus::Refunded, $result, ['reason' => $reason]);
-            $updated = $this->payments->updatePayment($payment, ['status' => PaymentStatus::Refunded->value]);
+            $this->recordTransaction($fresh, $gatewayKey, $reference, 'refund', PaymentStatus::Refunded, $result, ['reason' => $reason]);
+            $updated = $this->payments->updatePayment($fresh, ['status' => PaymentStatus::Refunded->value]);
 
-            $order = $this->orders->find((int) data_get($payment, 'order_id', 0));
+            $order = $this->orders->find((int) data_get($fresh, 'order_id', 0));
 
             if ($order) {
                 $this->orderService->markStatus($order, OrderStatus::Refunded, $reason ?: 'Payment refunded.');
@@ -382,7 +419,7 @@ class PaymentService
                 'refund' => [
                     'id' => (int) data_get($refund, 'id', 0),
                     'reference' => $reference,
-                    'amount' => round($amount, 2),
+                    'amount' => $amount,
                     'status' => 'completed',
                 ],
                 'payment' => $this->present($updated),
@@ -503,6 +540,10 @@ class PaymentService
         array $response,
         array $request,
     ): PaymentTransaction {
+        $idempotencyKey = $type === 'webhook'
+            ? PaymentRepository::key($gateway, 'webhook:'.$reference)
+            : PaymentRepository::key($gateway, $reference);
+
         return $this->payments->createTransaction([
             'payment_id' => data_get($payment, 'id'),
             'type' => $type,
@@ -510,7 +551,7 @@ class PaymentService
             'amount' => data_get($payment, 'amount'),
             'currency' => data_get($payment, 'currency'),
             'gateway_reference' => $reference,
-            'idempotency_key' => PaymentRepository::key($gateway, $reference),
+            'idempotency_key' => $idempotencyKey,
             'request_payload' => $this->redact($request),
             'response_payload' => $this->redact($response),
             'webhook_payload' => $type === 'webhook' ? $this->redact($response) : null,

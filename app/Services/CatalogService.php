@@ -131,14 +131,36 @@ class CatalogService
                 'alt' => data_get($image, 'alt_text') ?: data_get($product, 'name', ''),
                 'position' => (int) data_get($image, 'sort_order', 0),
                 'is_primary' => (bool) data_get($image, 'is_primary', false),
+                'product_variant_id' => data_get($image, 'product_variant_id'),
+                'colour_option_value_id' => data_get($image, 'colour_option_value_id'),
+            ])->values()->all(),
+            'options' => $this->catalog->options($id)->map(fn ($option): array => [
+                'id' => (int) data_get($option, 'id', 0),
+                'name' => data_get($option, 'name'),
+                'slug' => data_get($option, 'slug'),
+                'type' => data_get($option, 'type', 'text'),
+                'values' => $option->values->map(fn ($value): array => [
+                    'id' => (int) data_get($value, 'id', 0),
+                    'value' => data_get($value, 'value'),
+                    'slug' => data_get($value, 'slug'),
+                    'hex' => data_get($value, 'hex'),
+                ])->values()->all(),
             ])->values()->all(),
             'variants' => $this->catalog->variants($id)->map(fn ($variant): array => [
                 'id' => (int) data_get($variant, 'id', 0),
                 'name' => data_get($variant, 'name'),
                 'sku' => data_get($variant, 'sku'),
                 'price' => round((float) (data_get($variant, 'price') ?: data_get($product, 'price', 0)), 2),
+                'compare_at_price' => data_get($variant, 'compare_at_price') !== null
+                    ? round((float) data_get($variant, 'compare_at_price'), 2)
+                    : null,
                 'stock' => (int) data_get($variant, 'stock_quantity', 0),
                 'attributes' => data_get($variant, 'attributes') ?: [],
+                'option_values' => $variant->optionValues->map(static fn ($value): array => [
+                    'id' => (int) data_get($value, 'id', 0),
+                    'value' => data_get($value, 'value'),
+                    'hex' => data_get($value, 'hex'),
+                ])->values()->all(),
             ])->values()->all(),
             'reviews' => $this->catalog->reviews($id)->map(fn ($review): array => [
                 'id' => (int) data_get($review, 'id', 0),

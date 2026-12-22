@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\UpdateMessageRequest;
 use App\Models\ContactMessage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,11 +35,11 @@ class MessageController extends AdminController
         return view('admin.messages.index', compact('messages'));
     }
 
-    public function update(Request $request, ContactMessage $message): RedirectResponse
+    public function update(UpdateMessageRequest $request, ContactMessage $message): RedirectResponse
     {
         $this->authorize('update', $message);
 
-        $data = $request->validate(['status' => ['required', 'string', 'in:new,read,resolved']]);
+        $data = $request->validated();
         $message->update(['status' => $data['status']]);
         $this->audit('contact_message_updated', $message, null, ['status' => $data['status']]);
 

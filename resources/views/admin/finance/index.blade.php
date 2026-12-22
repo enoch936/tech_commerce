@@ -1,6 +1,9 @@
 @extends('layouts.admin')
 @section('title','Finance')
 @section('heading','Finance')
+@section('page-actions')
+    <x-button href="{{ route('admin.finance.export') }}" variant="primary">Export CSV</x-button>
+@endsection
 @section('content')
 <div class="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <x-card><p class="text-[12px] text-zinc-500">Gross sales</p><p class="mt-2 text-xl font-semibold">{{ number_format($grossSales,2) }}</p></x-card>
@@ -8,7 +11,6 @@
     <x-card><p class="text-[12px] text-zinc-500">Refunds</p><p class="mt-2 text-xl font-semibold">{{ number_format($refundTotal,2) }}</p></x-card>
     <x-card><p class="text-[12px] text-zinc-500">Net revenue</p><p class="mt-2 text-xl font-semibold">{{ number_format($netRevenue,2) }}</p></x-card>
 </div>
-<div class="mb-4 flex justify-end"><a href="{{ route('admin.finance.export') }}" class="rounded-md border border-zinc-200 px-3 py-2 text-[13px] font-medium dark:border-zinc-800">Export CSV</a></div>
 <x-card title="Transactions">
 <form method="GET" action="{{ route('admin.finance.index') }}" role="search" class="mb-4 flex flex-wrap items-center gap-2">
     <label for="q" class="sr-only">Search transactions</label>

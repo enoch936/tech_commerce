@@ -1,6 +1,13 @@
 @extends('layouts.admin')
 @section('title','Dashboard')
 @section('heading','Dashboard')
+
+@section('page-actions')
+    <x-button href="{{ route('admin.products.create') }}" icon="plus">Add product</x-button>
+    <x-button href="{{ route('admin.orders.create') }}" variant="secondary" icon="shopping-bag">Create order</x-button>
+    <x-button href="{{ route('home') }}" variant="ghost" icon="arrow-top-right-on-square">View store</x-button>
+@endsection
+
 @section('content')
 @php
     $maxRevenue = max([1.0, ...array_map('floatval', $stats['daily_values'])]);
@@ -10,37 +17,32 @@
     $categoryMax = max([1.0, ...array_map(fn ($category) => (float) $category->total, $stats['sales_by_category'])]);
 @endphp
 
-<div class="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+<div class="mb-6">
     <div>
         <p class="text-[13px] text-zinc-500">{{ now()->format('l, F j, Y') }}</p>
         <p class="mt-1 text-[13px] text-zinc-600 dark:text-zinc-400">Store performance and actions for {{ $rangeLabel }}.</p>
     </div>
-    <div class="flex flex-wrap gap-2">
-        <a href="{{ route('admin.products.create') }}" class="inline-flex h-9 items-center rounded-md bg-zinc-950 px-3 text-[12px] font-semibold text-white transition hover:bg-zinc-700 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200">Add product</a>
-        <a href="{{ route('admin.orders.create') }}" class="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-white px-3 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900">Create order</a>
-        <a href="{{ route('home') }}" class="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-white px-3 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900">View store</a>
-    </div>
 </div>
 
-<form method="GET" action="{{ route('admin.dashboard') }}" x-data="{ range: @js($range) }" class="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
+<form method="GET" action="{{ route('admin.dashboard') }}" x-data="dashboardRange" data-initial-range="{{ $range }}" class="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
     <label for="dashboard-range" class="flex flex-col gap-1 text-[11px] font-medium text-zinc-500">
         Reporting period
-        <select id="dashboard-range" name="range" x-model="range" class="h-9 min-w-36 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
-            <option value="today">Today</option>
-            <option value="7d">Last 7 days</option>
-            <option value="30d">Last 30 days</option>
-            <option value="month">This month</option>
-            <option value="custom">Custom range</option>
+        <select id="dashboard-range" name="range" x-ref="rangeSelect" @change="syncRange" class="h-9 min-w-36 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+            <option value="today" @selected($range === 'today')>Today</option>
+            <option value="7d" @selected($range === '7d')>Last 7 days</option>
+            <option value="30d" @selected($range === '30d')>Last 30 days</option>
+            <option value="month" @selected($range === 'month')>This month</option>
+            <option value="custom" @selected($range === 'custom')>Custom range</option>
         </select>
     </label>
-    <div x-cloak x-show="range === 'custom'" class="flex flex-wrap items-end gap-3">
+    <div x-cloak x-show="showCustomRange" class="flex flex-wrap items-end gap-3">
         <label for="dashboard-from" class="flex flex-col gap-1 text-[11px] font-medium text-zinc-500">
             From
-            <input id="dashboard-from" type="date" name="from" value="{{ $start }}" :disabled="range !== 'custom'" class="h-9 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+            <input id="dashboard-from" type="date" name="from" value="{{ $start }}" :disabled="dateInputsDisabled" class="h-9 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
         </label>
         <label for="dashboard-to" class="flex flex-col gap-1 text-[11px] font-medium text-zinc-500">
             To
-            <input id="dashboard-to" type="date" name="to" value="{{ $end }}" :disabled="range !== 'custom'" class="h-9 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+            <input id="dashboard-to" type="date" name="to" value="{{ $end }}" :disabled="dateInputsDisabled" class="h-9 rounded-md border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
         </label>
     </div>
     <button type="submit" class="h-9 rounded-md border border-zinc-200 bg-zinc-50 px-3 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800">Apply</button>

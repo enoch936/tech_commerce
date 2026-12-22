@@ -1,10 +1,10 @@
-<form method="POST" action="{{ $action }}" class="space-y-6">
+<form id="banner-form" method="POST" action="{{ $action }}" class="space-y-6">
     @csrf
     @if ($method)
         @method($method)
     @endif
 
-    <div class="grid gap-5 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <x-input name="title" label="Title" :value="$banner->title ?? null" required />
         <x-input name="subtitle" label="Subtitle" :value="$banner->subtitle ?? null" />
         <x-input name="image" label="Image path or URL" :value="$banner->image ?? null" />

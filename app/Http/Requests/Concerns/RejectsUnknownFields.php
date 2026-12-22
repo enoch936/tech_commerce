@@ -27,6 +27,11 @@ trait RejectsUnknownFields
     {
         $keys = [];
 
+        if (! $this->is('api/*')) {
+            $keys['_token'] = true;
+            $keys['_method'] = true;
+        }
+
         foreach (array_keys($this->rules()) as $ruleKey) {
             $root = explode('.', (string) $ruleKey)[0];
             $rulesForKey = $this->rules()[$ruleKey] ?? [];

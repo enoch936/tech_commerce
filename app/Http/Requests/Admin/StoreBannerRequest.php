@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\RejectsUnknownFields;
+use App\Rules\SafeUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreBannerRequest extends FormRequest
 {
+    use RejectsUnknownFields;
+
     public function authorize(): bool
     {
         return true;
@@ -16,9 +20,9 @@ class StoreBannerRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'subtitle' => ['nullable', 'string', 'max:255'],
-            'image_url' => ['nullable', 'string', 'max:2048'],
-            'mobile_image_url' => ['nullable', 'string', 'max:2048'],
-            'link_url' => ['nullable', 'string', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048', new SafeUrl],
+            'mobile_image_url' => ['nullable', 'string', 'max:2048', new SafeUrl],
+            'link_url' => ['nullable', 'string', 'max:2048', new SafeUrl],
             'button_text' => ['nullable', 'string', 'max:100'],
             'placement' => ['nullable', 'string', 'max:100'],
             'sort_order' => ['nullable', 'integer', 'min:0'],

@@ -67,3 +67,14 @@ The home page MVC conversion is in place. Dependencies are installed locally wit
 - `php artisan serve`
 - Compare rendered home page against `docs/baseline/easytech.html`
 - Exercise filters, product detail, cart, checkout, hero scroll and fleet scroll
+
+## Changelog
+
+- Added product option matrices, colour swatches, product image associations, drag-and-drop media controls and saved/column-configurable admin product views.
+- Added nested catalog category filtering and catalog database indexes.
+- Added the animated accessible EASY TECH hero wordmark with an editable homepage-section wordmark.
+
+- Hardened admin/API authentication for TOTP-protected accounts and sensitive account/session actions; documented production configuration and dependency-audit checks.
+- Reworked the admin shell with a persisted collapsible sidebar, grouped icon navigation, keyboard shortcuts, shared page headers and local Inter fonts.
+- Kept admin interactivity compatible with the nonce-based CSP by using Alpine CSP data providers and allowing local Vite font assets only in local/testing environments.
+- Moved existing admin page actions into shared headers, fixed narrow-screen form overflow, and corrected the SQLite-incompatible top-customer report query.

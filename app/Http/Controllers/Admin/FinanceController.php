@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -70,20 +71,22 @@ class FinanceController extends AdminController
 
         return response()->streamDownload(function () use ($payments): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Payment #', 'Order #', 'Gateway', 'Reference', 'Status', 'Amount', 'Currency', 'Paid At']);
+            fputcsv($out, CsvSanitizer::row(['Payment #', 'Order #', 'Gateway', 'Reference', 'Status', 'Amount', 'Currency', 'Paid At']));
             foreach ($payments as $p) {
-                fputcsv($out, [
+                /** @var Order|null $order */
+                $order = $p->order;
+                fputcsv($out, CsvSanitizer::row([
                     $p->payment_number,
-                    $p->order?->order_number,
+                    $order?->order_number,
                     $p->payment_gateway,
                     $p->gateway_reference,
                     $p->status,
                     $p->amount,
                     $p->currency,
                     optional($p->paid_at ?? $p->created_at)->toIso8601String(),
-                ]);
+                ]));
             }
             fclose($out);
-        }, 'finance-transactions-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+        }, 'finance-transactions-'.date('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

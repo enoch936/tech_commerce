@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\UserSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\Concerns\CreatesCommerceData;
@@ -36,10 +37,31 @@ class AdminAccessTest extends TestCase
     {
         $admin = $this->admin();
 
-        $this->actingAs($admin)->get($this->adminUri())->assertOk();
+        $dashboardResponse = $this->actingAs($admin)->get($this->adminUri());
+        $dashboardResponse->assertOk()
+            ->assertSee('x-data="dashboardRange"', false)
+            ->assertDontSee('x-data="{', false);
 
         $productsUri = Route::has('admin.products.index') ? route('admin.products.index') : '/admin/products';
-        $this->actingAs($admin)->get($productsUri)->assertOk();
+        $this->actingAs($admin)->get($productsUri)
+            ->assertOk()
+            ->assertSee('aria-label="Breadcrumb"', false)
+            ->assertSee('<h1', false)
+            ->assertSee('Catalog')
+            ->assertSee('Products')
+            ->assertSee('Add product');
+
+        $this->actingAs($admin)->get(route('admin.products.create'))
+            ->assertOk()
+            ->assertSee('x-data="productForm"', false)
+            ->assertSee('x-data="productMediaUpload"', false)
+            ->assertSee('form="product-form"', false)
+            ->assertDontSee('x-data="{', false);
+
+        $this->actingAs($admin)->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertSee('Export sales')
+            ->assertSee('Top customers');
     }
 
     public function test_order_status_form_uses_the_registered_patch_method(): void
@@ -91,6 +113,25 @@ class AdminAccessTest extends TestCase
         $this->actingAs($admin)
             ->get($dashboardUri.'?range=custom&from=2024-01-01&to=2026-01-01')
             ->assertSessionHasErrors('to');
+    }
+
+    public function test_sensitive_user_and_session_actions_require_recent_password_confirmation(): void
+    {
+        $admin = $this->admin();
+        $customer = $this->customer();
+        $session = UserSession::query()->create([
+            'user_id' => $customer->id,
+            'session_id' => 'session-to-revoke',
+            'last_activity_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.users.toggleActive', $customer))
+            ->assertRedirect(route('password.confirm'));
+
+        $this->actingAs($admin)
+            ->post(route('admin.sessions.revoke', $session))
+            ->assertRedirect(route('password.confirm'));
     }
 
     private function adminUri(): string

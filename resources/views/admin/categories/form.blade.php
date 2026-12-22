@@ -1,10 +1,10 @@
-<form method="POST" action="{{ $action }}" class="space-y-6">
+<form id="category-form" method="POST" action="{{ $action }}" class="space-y-6">
     @csrf
     @if ($method)
         @method($method)
     @endif
 
-    <div class="grid gap-5 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <x-input name="name" label="Category name" :value="$category->name ?? null" required />
         <x-input name="slug" label="Slug" :value="$category->slug ?? null" />
         <x-select name="parent_id" label="Parent category" :options="$parents" :value="$category->parent_id ?? null" placeholder="None" />

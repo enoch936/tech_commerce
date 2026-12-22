@@ -35,6 +35,8 @@ function mapProduct(raw) {
     stockCount: Number(raw.stock || 0),
     img: imageUrl,
     desc: String(raw.short_description || raw.description || ""),
+    images: Array.isArray(raw.images) ? raw.images : [],
+    options: Array.isArray(raw.options) ? raw.options : [],
     variants: Array.isArray(raw.variants) ? raw.variants : [],
     reviewsList: Array.isArray(raw.reviews) ? raw.reviews : [],
   };

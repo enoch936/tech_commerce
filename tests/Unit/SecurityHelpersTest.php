@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\AuditLogger;
+use App\Support\CsvSanitizer;
 use App\Support\HtmlSanitizer;
 use PHPUnit\Framework\TestCase;
 
@@ -54,5 +55,30 @@ class SecurityHelpersTest extends TestCase
         $this->assertSame('[REDACTED]', $redacted['cvv']);
         $this->assertSame('[REDACTED]', $redacted['nested']['secret_key']);
         $this->assertSame(500.00, $redacted['nested']['amount']);
+    }
+
+    public function test_csv_sanitizer_neutralizes_formula_prefixes_and_preserves_safe_values(): void
+    {
+        $this->assertSame([
+            "'=SUM(1,1)",
+            "'+cmd",
+            "'-1",
+            "'@SUM(A1:A2)",
+            "'  =1+1",
+            'ordinary text',
+            '',
+            '',
+            '1',
+        ], CsvSanitizer::row([
+            '=SUM(1,1)',
+            '+cmd',
+            '-1',
+            '@SUM(A1:A2)',
+            '  =1+1',
+            'ordinary text',
+            null,
+            false,
+            true,
+        ]));
     }
 }

@@ -3,6 +3,10 @@
 @section('title', 'Categories')
 @section('heading', 'Categories')
 
+@section('page-actions')
+    <x-button href="{{ route('admin.categories.create') }}" icon="plus">Add category</x-button>
+@endsection
+
 @section('content')
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <form method="GET" action="{{ route('admin.categories.index') }}" role="search" class="flex flex-wrap items-center gap-2">
@@ -21,8 +25,6 @@
             </select>
             <x-button type="submit" class="">Search</x-button>
         </form>
-
-        <x-button href="{{ route('admin.categories.create') }}">Add category</x-button>
     </div>
 
     <x-card>
@@ -36,22 +38,22 @@
                     </x-table-head>
                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                         @foreach ($categories as $category)
-                            <tr>
+                            <tr draggable="true" data-category-id="{{ $category->id }}">
                                 <td class="px-4 py-3 text-[13px] font-medium text-zinc-950 dark:text-zinc-50">{{ $category->name }}</td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($category, 'slug', '-') }}</td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($category, 'parent.name', '-') }}</td>
                                 <td class="px-4 py-3 text-[13px]"><x-badge :type="$category->is_active ? 'success' : 'neutral'">{{ $category->is_active ? 'Active' : 'Inactive' }}</x-badge></td>
                                 <td class="px-4 py-3">
-                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="{ confirmOpen: false }">
+                                    <div class="flex items-center justify-end gap-3 text-[13px]" x-data="confirmDialog">
                                         <a href="{{ route('admin.categories.edit', $category) }}" class="font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Edit</a>
                                         <form method="POST" action="{{ route('admin.categories.destroy', $category) }}">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button" @click="confirmOpen = true" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
+                                            <button type="button" @click="openConfirm" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
                                             <div x-show="confirmOpen" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true">
                                                 <div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-950">
                                                     <p class="font-semibold">Delete category?</p><p class="mt-2 text-[13px] text-zinc-500">This action may be blocked while products use this category.</p>
-                                                    <div class="mt-5 flex justify-end gap-2"><button type="button" @click="confirmOpen = false" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div>
+                                                    <div class="mt-5 flex justify-end gap-2"><button type="button" @click="closeConfirm" class="px-3 py-2 text-[13px]">Cancel</button><button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] text-white">Delete</button></div>
                                                 </div>
                                             </div>
                                         </form>

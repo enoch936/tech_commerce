@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\SaveBrandRequest;
 use App\Models\Brand;
 use App\Services\SecureUploadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 class BrandController extends AdminController
 {
@@ -32,17 +32,11 @@ class BrandController extends AdminController
         return view('admin.brands.index', compact('brands'));
     }
 
-    public function store(Request $request, SecureUploadService $uploads): RedirectResponse
+    public function store(SaveBrandRequest $request, SecureUploadService $uploads): RedirectResponse
     {
         $this->authorize('create', Brand::class);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', 'unique:brands,slug'],
-            'website_url' => ['nullable', 'url', 'max:500'],
-            'logo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $logoPath = $request->hasFile('logo')
             ? $uploads->storeImage($request->file('logo'), 'uploads/brands')['url']
@@ -61,17 +55,11 @@ class BrandController extends AdminController
         return back()->with('success', 'Brand created.');
     }
 
-    public function update(Request $request, Brand $brand, SecureUploadService $uploads): RedirectResponse
+    public function update(SaveBrandRequest $request, Brand $brand, SecureUploadService $uploads): RedirectResponse
     {
         $this->authorize('update', $brand);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', Rule::unique('brands', 'slug')->ignore($brand->id)],
-            'website_url' => ['nullable', 'url', 'max:500'],
-            'logo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $data = $request->validated();
 
         $logoPath = $request->hasFile('logo')
             ? $uploads->storeImage($request->file('logo'), 'uploads/brands')['url']

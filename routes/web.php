@@ -21,7 +21,11 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\StoreSettingController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Auth\PasswordConfirmationController;
+use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\Storefront\AccountController;
 use App\Http\Controllers\Storefront\HomeController;
@@ -29,22 +33,37 @@ use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/locale/{locale}', function (string $locale) {
+    $locale = in_array($locale, ['en', 'am'], true) ? $locale : 'en';
+    session(['locale' => $locale]);
+    app()->setLocale($locale);
+
+    return redirect()->back();
+})->name('locale.switch');
 Route::get('/pages/{slug}', [PublicPageController::class, 'show'])->name('pages.show');
 Route::get('/contact', [PublicPageController::class, 'contact'])->name('contact.show');
-Route::post('/contact', [PublicPageController::class, 'submitContact'])->middleware('throttle:register')->name('contact.submit');
+Route::post('/contact', [PublicPageController::class, 'submitContact'])->middleware('throttle:contact')->name('contact.submit');
 
 Route::get('/orders/track', [AccountController::class, 'showTrack'])->name('orders.track');
-Route::post('/orders/track', [AccountController::class, 'track'])->middleware('throttle:search')->name('orders.track.submit');
+Route::post('/orders/track', [AccountController::class, 'track'])->middleware('throttle:order-track')->name('orders.track.submit');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [WebAuthController::class, 'create'])->name('login');
     Route::post('/login', [WebAuthController::class, 'store'])->middleware('throttle:login')->name('login.store');
     Route::get('/register', [WebAuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [WebAuthController::class, 'register'])->middleware('throttle:register')->name('register.store');
+    Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'create'])->name('two-factor.challenge');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.challenge.store');
+    Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->middleware('throttle:password-reset')->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset')->name('password.update');
 });
 
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [WebAuthController::class, 'destroy'])->name('logout');
+    Route::get('/confirm-password', [PasswordConfirmationController::class, 'show'])->name('password.confirm');
+    Route::post('/confirm-password', [PasswordConfirmationController::class, 'store'])->middleware('throttle:login')->name('password.confirm.store');
     Route::get('/account', [AccountController::class, 'profile'])->name('account.index');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password');
@@ -56,7 +75,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/orders/{order}/cancel', [AccountController::class, 'cancelOrder'])->whereNumber('order')->name('orders.cancel');
 });
 
-Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin')->name('admin.')->group(function (): void {
+Route::middleware(['auth', 'role:admin,staff', 'admin.2fa', 'throttle:admin'])->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/search', [CommandPaletteController::class, 'search'])->name('search');
     Route::get('/live', [LiveController::class, 'index'])->name('live');
@@ -64,6 +83,12 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::patch('/notifications/{notification}/read', [LiveController::class, 'markRead'])
         ->whereNumber('notification')
         ->name('notifications.read');
+
+    Route::get('security/two-factor', [TwoFactorController::class, 'index'])->name('two-factor.index');
+    Route::post('security/two-factor/enable', [TwoFactorController::class, 'enable'])->name('two-factor.enable');
+    Route::post('security/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:two-factor')->name('two-factor.confirm');
+    Route::post('security/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('password.confirm')->name('two-factor.recovery');
+    Route::post('security/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
 
     Route::get('products/export/csv', [ProductController::class, 'exportCsv'])->name('products.export');
     Route::post('products/import/csv', [ProductController::class, 'importCsv'])->name('products.import');
@@ -76,6 +101,7 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::delete('products/{product}/images/{image}', [ProductController::class, 'deleteImage'])->name('products.images.destroy');
     Route::resource('products', ProductController::class)->except(['show']);
 
+    Route::patch('categories/reorder', [CategoryController::class, 'reorder'])->name('categories.reorder');
     Route::resource('categories', CategoryController::class)->except(['show']);
     Route::resource('brands', BrandController::class)->only(['index', 'store', 'update', 'destroy']);
 
@@ -86,7 +112,7 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::match(['put', 'patch'], 'orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.updateStatus');
     Route::post('orders/{order}/shipments', [OrderController::class, 'addShipment'])->name('orders.shipments.store');
-    Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund');
+    Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->middleware('password.confirm')->name('orders.refund');
     Route::post('orders/{order}/notes', [OrderController::class, 'addNote'])->name('orders.notes.store');
     Route::get('orders/{order}/invoice', [OrderController::class, 'invoice'])->name('orders.invoice');
     Route::get('orders/{order}/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packingSlip');
@@ -107,9 +133,9 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
     Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
     Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
-    Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggleActive');
+    Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->middleware('password.confirm')->name('users.toggleActive');
     Route::post('users/{user}/notes', [UserController::class, 'addNote'])->name('users.notes.store');
-    Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware('password.confirm')->name('users.destroy');
 
     Route::resource('banners', BannerController::class)->except(['show']);
     Route::resource('homepage-sections', HomepageSectionController::class)->except(['show']);
@@ -118,9 +144,12 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::resource('delivery-zones', DeliveryZoneController::class)->only(['index', 'store', 'update', 'destroy']);
 
     Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
-    Route::post('sessions/{session}/revoke', [AuditLogController::class, 'revokeSession'])->name('sessions.revoke');
+    Route::get('audit/export/csv', [AuditLogController::class, 'exportCsv'])->name('audit.export');
+    Route::post('sessions/{session}/revoke', [AuditLogController::class, 'revokeSession'])->middleware('password.confirm')->name('sessions.revoke');
 
     Route::get('settings', [StoreSettingController::class, 'index'])->name('settings.index');
-    Route::patch('settings', [StoreSettingController::class, 'update'])->name('settings.update');
-    Route::resource('roles', RoleController::class)->except(['show']);
+    Route::patch('settings', [StoreSettingController::class, 'update'])->middleware('password.confirm')->name('settings.update');
+    Route::resource('roles', RoleController::class)->only(['index', 'create', 'store', 'edit']);
+    Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->middleware('password.confirm')->name('roles.update');
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('password.confirm')->name('roles.destroy');
 });

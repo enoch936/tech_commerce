@@ -1,10 +1,13 @@
 @extends('layouts.admin')
 @section('title','Promotions')
 @section('heading','Promotions')
+@section('page-actions')
+    <x-button href="#promotion-create-form">Create promotion</x-button>
+@endsection
 @section('content')
 <div class="grid gap-6 lg:grid-cols-3">
 <x-card title="Create promotion">
-<form method="POST" action="{{ route('admin.promotions.store') }}" class="space-y-3">@csrf
+<form id="promotion-create-form" method="POST" action="{{ route('admin.promotions.store') }}" class="space-y-3">@csrf
 <x-input name="name" label="Name" required/>
 <select name="type" class="h-9 w-full rounded-md border border-zinc-200 text-[13px] dark:border-zinc-800"><option value="percent">Percentage</option><option value="fixed">Fixed</option><option value="bundle">Bundle</option></select>
 <x-input name="discount_value" label="Discount value" type="number" required/><x-input name="starts_at" label="Starts" type="date"/><x-input name="ends_at" label="Ends" type="date"/>

@@ -1,4 +1,4 @@
-<form method="POST" action="{{ $action }}" class="space-y-6">
+<form id="homepage-section-form" method="POST" action="{{ $action }}" class="space-y-6">
     @csrf
     @if ($method)
         @method($method)
@@ -14,12 +14,25 @@
         }
     @endphp
 
-    <div class="grid gap-5 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <x-input name="key" label="Section key" :value="old('key', $section->key ?? '')" required />
         <x-input name="title" label="Title" :value="old('title', $section->title ?? '')" />
         <x-input name="subtitle" label="Subtitle" :value="old('subtitle', $section->subtitle ?? '')" />
         <x-input name="sort_order" label="Sort order" type="number" :value="old('sort_order', $section->sort_order ?? 0)" />
     </div>
+
+    @if (($section->key ?? old('key')) === 'hero')
+        @php($heroContent = is_array($section->content) ? $section->content : [])
+        <div class="grid gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            <p class="text-[13px] font-semibold">Hero wordmark</p>
+            <x-input name="wordmark_text" label="Wordmark text (Latin letters and spaces)" :value="old('wordmark_text', data_get($heroContent, 'wordmark_text', 'EASY TECH'))" maxlength="100" />
+            <div class="grid grid-cols-5 gap-2">
+                @foreach (old('wordmark_palette', data_get($heroContent, 'wordmark_palette', ['#2f6bff','#8b5cf6','#ec4899','#f59e0b','#14b8a6'])) as $paletteIndex => $paletteColor)
+                    <label class="text-[11px] text-zinc-500">Colour {{ $paletteIndex + 1 }}<input name="wordmark_palette[]" type="color" value="{{ $paletteColor }}" class="mt-1 h-9 w-full rounded-md border border-zinc-200 p-1 dark:border-zinc-800"></label>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <div>
         <label for="content" class="block text-[13px] font-medium text-zinc-700 dark:text-zinc-300">Content</label>

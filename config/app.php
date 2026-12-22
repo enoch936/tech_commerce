@@ -33,6 +33,9 @@ return [
     'locale' => 'en',
     'key' => env('APP_KEY'),
     'cipher' => 'AES-256-CBC',
+    'admin_name' => env('ADMIN_NAME', 'Store Admin'),
+    'admin_email' => env('ADMIN_EMAIL'),
+    'admin_password' => env('ADMIN_PASSWORD'),
     'providers' => [
         AuthServiceProvider::class,
         BroadcastServiceProvider::class,

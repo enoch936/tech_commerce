@@ -15,7 +15,7 @@ class InventoryController extends AdminController
 {
     public function index(Request $request)
     {
-        $this->authorize('viewAny', Product::class);
+        $this->authorize('viewAny', Inventory::class);
 
         $query = Inventory::query()->with(['product', 'variant']);
 
@@ -49,7 +49,7 @@ class InventoryController extends AdminController
 
     public function update(UpdateInventoryRequest $request, Inventory $inventory): RedirectResponse
     {
-        $this->authorize('update', new Product);
+        $this->authorize('update', $inventory);
 
         $data = $request->validated();
 
