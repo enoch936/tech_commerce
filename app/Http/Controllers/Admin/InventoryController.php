@@ -32,7 +32,16 @@ class InventoryController extends AdminController
             $query->whereColumn('quantity', '<=', 'low_stock_threshold');
         }
 
-        $inventories = $query->orderBy('quantity')->paginate(20)->withQueryString();
+        match ($request->string('sort')->toString()) {
+            'quantity_desc' => $query->orderByDesc('quantity')->orderByDesc('id'),
+            'name' => $query->orderBy(
+                Product::query()->select('name')->whereColumn('products.id', 'inventories.product_id')
+            ),
+            'updated' => $query->latest(),
+            default => $query->orderBy('quantity')->orderBy('id'),
+        };
+
+        $inventories = $query->paginate(20)->withQueryString();
         $movements = InventoryMovement::query()->with(['inventory.product', 'user'])->latest()->limit(25)->get();
 
         return view('admin.inventory.index', compact('inventories', 'movements', 'tab'));

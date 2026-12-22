@@ -218,7 +218,10 @@ class SecurityDoctrineTest extends TestCase
 
         $this->actingAs($staff)->get('/admin/roles')->assertForbidden();
         $this->actingAs($staff)->get('/admin/settings')->assertForbidden();
-        $this->actingAs($staff)->patch('/admin/users/'.$staff->id, ['name' => 'Escalated'])->assertForbidden();
+        $this->actingAs($staff)->patch('/admin/users/'.$staff->id, [
+            'name' => 'Escalated',
+            'email' => $staff->email,
+        ])->assertForbidden();
     }
 
     public function test_weak_password_is_rejected_and_strong_password_uses_argon2id(): void
@@ -323,6 +326,13 @@ class SecurityDoctrineTest extends TestCase
         $this->assertStringContainsString("frame-ancestors 'none'", $csp);
         $this->assertStringContainsString("object-src 'none'", $csp);
         $this->assertStringNotContainsString("'unsafe-eval'", $csp);
+        $this->assertStringNotContainsString('127.0.0.1:5173', $csp);
+
+        $adminResponse = $this->actingAs($this->admin())->get('/admin');
+        $adminResponse->assertOk();
+        $adminCsp = (string) $adminResponse->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString('http://127.0.0.1:5173', $adminCsp);
+        $this->assertStringContainsString('ws://127.0.0.1:5173', $adminCsp);
 
         $this->assertNotContains('*', (array) config('cors.allowed_origins'));
         $corsResp = $this->getJson('/api/catalog/categories', ['Origin' => 'https://evil.attacker.test']);

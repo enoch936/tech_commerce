@@ -4,10 +4,21 @@
         @method($method)
     @endif
 
+    @php
+        $contentValue = old('content', $section->content ?? '');
+        if (is_array($contentValue)) {
+            $contentValue = json_encode($contentValue, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        if (! is_string($contentValue)) {
+            $contentValue = '';
+        }
+    @endphp
+
     <div class="grid gap-5 sm:grid-cols-2">
-        <x-input name="title" label="Title" :value="$section->title ?? null" required />
-        <x-select name="type" label="Section type" :options="['hero' => 'Hero', 'grid' => 'Grid', 'carousel' => 'Carousel', 'text' => 'Text']" :value="$section->type ?? 'text'" placeholder="Select type" />
-        <x-input name="sort_order" label="Sort order" type="number" :value="$section->sort_order ?? 0" />
+        <x-input name="key" label="Section key" :value="old('key', $section->key ?? '')" required />
+        <x-input name="title" label="Title" :value="old('title', $section->title ?? '')" />
+        <x-input name="subtitle" label="Subtitle" :value="old('subtitle', $section->subtitle ?? '')" />
+        <x-input name="sort_order" label="Sort order" type="number" :value="old('sort_order', $section->sort_order ?? 0)" />
     </div>
 
     <div>
@@ -15,7 +26,7 @@
         <textarea id="content" name="content" rows="6" @class([
             'mt-1 flex w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 text-[13px] text-zinc-950 shadow-sm outline-none transition-colors focus-visible:ring-1 focus-visible:ring-zinc-950 dark:border-zinc-800 dark:text-zinc-50 dark:focus-visible:ring-zinc-300',
             'border-red-500' => $errors->has('content'),
-        ])>{{ old('content', $section->content ?? '') }}</textarea>
+        ])>{{ $contentValue }}</textarea>
         @error('content')
             <p class="mt-1 text-[12px] text-red-600 dark:text-red-400">{{ $message }}</p>
         @enderror

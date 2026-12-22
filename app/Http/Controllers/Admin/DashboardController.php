@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DashboardController extends AdminController
 {
@@ -22,7 +23,10 @@ class DashboardController extends AdminController
     {
         $this->authorize('viewAny', Product::class);
 
-        $range = (string) $request->query('range', '30d');
+        $requestedRange = $request->query('range', '30d');
+        $range = is_string($requestedRange) && in_array($requestedRange, ['today', '7d', '30d', 'month', 'custom'], true)
+            ? $requestedRange
+            : '30d';
         [$start, $end, $prevStart, $prevEnd, $rangeLabel] = $this->resolveRange($range, $request);
 
         $cacheKey = 'admin_dashboard:'.md5($range.'|'.$start->toDateString().'|'.$end->toDateString());
@@ -64,12 +68,14 @@ class DashboardController extends AdminController
 
             $ordersByStatus = Order::query()
                 ->select('status', DB::raw('COUNT(*) as aggregate'))
+                ->whereBetween('created_at', [$start, $end])
                 ->groupBy('status')
                 ->pluck('aggregate', 'status')
                 ->all();
 
             $paymentSplit = Payment::query()
                 ->select('payment_gateway', DB::raw('COUNT(*) as aggregate'))
+                ->whereBetween('created_at', [$start, $end])
                 ->groupBy('payment_gateway')
                 ->pluck('aggregate', 'payment_gateway')
                 ->all();
@@ -110,12 +116,14 @@ class DashboardController extends AdminController
             $rows = Order::query()
                 ->whereIn('status', $paidStatuses)
                 ->whereBetween('created_at', [$start, $end])
-                ->get(['created_at', 'grand_total']);
+                ->selectRaw('DATE(created_at) as sales_date, SUM(grand_total) as total')
+                ->groupBy(DB::raw('DATE(created_at)'))
+                ->get();
 
             foreach ($rows as $row) {
-                $day = optional($row->created_at)->toDateString();
-                if ($day && array_key_exists($day, $dailySeries)) {
-                    $dailySeries[$day] = round($dailySeries[$day] + (float) $row->grand_total, 2);
+                $day = (string) $row->sales_date;
+                if (array_key_exists($day, $dailySeries)) {
+                    $dailySeries[$day] = round((float) $row->total, 2);
                 }
             }
 
@@ -168,6 +176,7 @@ class DashboardController extends AdminController
             'end' => $end->toDateString(),
             'counts' => $counts,
             'stats' => $stats,
+            'revenue' => (float) data_get($stats, 'gross_sales', 0),
             'recentOrders' => $recentOrders,
             'lowStock' => $lowStock,
             'pendingPayments' => $pendingPayments,
@@ -198,22 +207,31 @@ class DashboardController extends AdminController
      */
     private function customRange(Request $request): array
     {
-        $from = $request->query('from');
-        $to = $request->query('to');
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
 
-        try {
-            $start = is_string($from) && $from !== '' ? Carbon::parse($from)->startOfDay() : now()->subDays(29)->startOfDay();
-            $end = is_string($to) && $to !== '' ? Carbon::parse($to)->endOfDay() : now()->endOfDay();
-        } catch (\Throwable) {
-            $start = now()->subDays(29)->startOfDay();
-            $end = now()->endOfDay();
-        }
+        $from = $validated['from'] ?? null;
+        $to = $validated['to'] ?? null;
+        $start = is_string($from) && $from !== ''
+            ? Carbon::parse($from)->startOfDay()
+            : now()->subDays(29)->startOfDay();
+        $end = is_string($to) && $to !== ''
+            ? Carbon::parse($to)->endOfDay()
+            : now()->endOfDay();
 
         if ($start->gt($end)) {
             [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
         }
 
-        $days = max(1, (int) $start->diffInDays($end) + 1);
+        $days = max(1, (int) $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
+        if ($days > 366) {
+            throw ValidationException::withMessages([
+                'to' => 'Choose a custom reporting period of 366 days or less.',
+            ]);
+        }
+
         $prevEnd = $start->copy()->subDay()->endOfDay();
         $prevStart = $prevEnd->copy()->subDays($days - 1)->startOfDay();
 

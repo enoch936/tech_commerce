@@ -18,8 +18,25 @@ class FinanceController extends AdminController
         $transactions = Payment::query()
             ->with('order')
             ->when($status !== '', fn ($q) => $q->where('status', $status))
-            ->latest()
-            ->paginate(20)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(function ($inner) use ($term): void {
+                    $inner->where('payment_number', 'like', $term)
+                        ->orWhere('payment_gateway', 'like', $term)
+                        ->orWhereHas('order', fn ($order) => $order->where('order_number', 'like', $term));
+                });
+            })
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->string('from')->toString()))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->string('to')->toString()));
+
+        match ($request->string('sort')->toString()) {
+            'amount_asc' => $transactions->orderBy('amount')->orderByDesc('id'),
+            'amount_desc' => $transactions->orderByDesc('amount')->orderByDesc('id'),
+            'oldest' => $transactions->oldest(),
+            default => $transactions->latest(),
+        };
+
+        $transactions = $transactions->paginate(20)
             ->withQueryString();
 
         $refunds = Refund::query()->with(['order', 'payment'])->latest()->limit(20)->get();

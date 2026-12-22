@@ -9,10 +9,24 @@ use Illuminate\Support\Str;
 
 class PromotionController extends AdminController
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('viewAny', Promotion::class);
-        $promotions = Promotion::query()->latest()->paginate(20);
+
+        $promotions = Promotion::query()
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('slug', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'name' => $promotions->orderBy('name'),
+            'discount' => $promotions->orderByDesc('discount_value')->orderByDesc('id'),
+            default => $promotions->latest(),
+        };
+
+        $promotions = $promotions->paginate(20)->withQueryString();
 
         return view('admin.promotions.index', compact('promotions'));
     }

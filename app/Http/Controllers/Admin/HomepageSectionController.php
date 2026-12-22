@@ -15,9 +15,19 @@ class HomepageSectionController extends AdminController
         $this->authorize('viewAny', HomepageSection::class);
 
         $sections = HomepageSection::query()
-            ->when($request->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$request->string('q')->toString().'%'))
-            ->orderBy('sort_order')
-            ->paginate(15)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('title', 'like', $term)->orWhere('key', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'title' => $sections->orderBy('title'),
+            'newest' => $sections->latest(),
+            default => $sections->orderBy('sort_order')->orderBy('id'),
+        };
+
+        $sections = $sections->paginate(15)
             ->withQueryString();
 
         return view('admin.homepage-sections.index', compact('sections'));

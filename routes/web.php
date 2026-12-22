@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\DeliveryZoneController;
 use App\Http\Controllers\Admin\FinanceController;
 use App\Http\Controllers\Admin\HomepageSectionController;
 use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\LiveController;
 use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductController;
@@ -58,6 +59,11 @@ Route::middleware('auth')->group(function (): void {
 Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/search', [CommandPaletteController::class, 'search'])->name('search');
+    Route::get('/live', [LiveController::class, 'index'])->name('live');
+    Route::patch('/notifications/read-all', [LiveController::class, 'markAllRead'])->name('notifications.readAll');
+    Route::patch('/notifications/{notification}/read', [LiveController::class, 'markRead'])
+        ->whereNumber('notification')
+        ->name('notifications.read');
 
     Route::get('products/export/csv', [ProductController::class, 'exportCsv'])->name('products.export');
     Route::post('products/import/csv', [ProductController::class, 'importCsv'])->name('products.import');
@@ -78,7 +84,7 @@ Route::middleware(['auth', 'role:admin,staff', 'throttle:admin'])->prefix('admin
     Route::get('orders/export/csv', [OrderController::class, 'exportCsv'])->name('orders.export');
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-    Route::patch('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.updateStatus');
+    Route::match(['put', 'patch'], 'orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.updateStatus');
     Route::post('orders/{order}/shipments', [OrderController::class, 'addShipment'])->name('orders.shipments.store');
     Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund');
     Route::post('orders/{order}/notes', [OrderController::class, 'addNote'])->name('orders.notes.store');

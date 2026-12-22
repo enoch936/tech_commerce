@@ -39,11 +39,15 @@ use App\Policies\RolePolicy;
 use App\Policies\StoreSettingPolicy;
 use App\Policies\UserPolicy;
 use App\Support\PhpVersionGuard;
+use App\Services\AdminLiveStateService;
+use App\Services\AdminNotificationService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as ViewInstance;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -71,6 +75,44 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ContactMessage::class, ContactMessagePolicy::class);
         Gate::policy(DeliveryZone::class, DeliveryZonePolicy::class);
         Gate::policy(Payment::class, PaymentPolicy::class);
+
+        Order::created(function (Order $order): void {
+            app(AdminNotificationService::class)->orderPlaced($order);
+        });
+        Order::updated(function (Order $order): void {
+            if ($order->wasChanged('status')) {
+                app(AdminNotificationService::class)->orderStatusChanged($order);
+            }
+        });
+        ContactMessage::created(function (ContactMessage $message): void {
+            app(AdminNotificationService::class)->contactMessageReceived($message);
+        });
+        Review::created(function (Review $review): void {
+            if (! $review->is_approved) {
+                app(AdminNotificationService::class)->reviewReceived($review);
+            }
+        });
+        Inventory::created(function (Inventory $inventory): void {
+            if ($inventory->manage_stock && $inventory->quantity <= $inventory->low_stock_threshold) {
+                app(AdminNotificationService::class)->inventoryLow($inventory);
+            }
+        });
+        Inventory::updated(function (Inventory $inventory): void {
+            $wasLow = (int) $inventory->getOriginal('quantity') <= (int) $inventory->getOriginal('low_stock_threshold');
+            $isLow = $inventory->manage_stock && $inventory->quantity <= $inventory->low_stock_threshold;
+
+            if (! $wasLow && $isLow) {
+                app(AdminNotificationService::class)->inventoryLow($inventory);
+            }
+        });
+
+        View::composer('layouts.admin', function (ViewInstance $view): void {
+            $user = auth()->user();
+
+            if ($user instanceof User) {
+                $view->with('adminLiveInitial', app(AdminLiveStateService::class)->snapshot($user));
+            }
+        });
 
         $this->configureRateLimiters();
     }

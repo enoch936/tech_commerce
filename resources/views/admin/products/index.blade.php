@@ -5,7 +5,7 @@
 
 @section('content')
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form method="GET" action="{{ route('admin.products.index') }}" class="flex flex-col gap-2 sm:flex-row" role="search">
+        <form method="GET" action="{{ route('admin.products.index') }}" class="flex flex-wrap gap-2" role="search">
             <div>
                 <label for="q" class="sr-only">Search products</label>
                 <input id="q" name="q" type="search" value="{{ request('q') }}" placeholder="Search name or SKU" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] text-zinc-950 shadow-sm outline-none placeholder:text-zinc-400 focus-visible:ring-1 focus-visible:ring-zinc-950 dark:border-zinc-800 dark:text-zinc-50 dark:focus-visible:ring-zinc-300">
@@ -19,6 +19,37 @@
                     @endforeach
                 </select>
             </div>
+            <div>
+                <label for="brand_id" class="sr-only">Filter by brand</label>
+                <select id="brand_id" name="brand_id" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800 dark:text-zinc-50">
+                    <option value="">All brands</option>
+                    @foreach ($brands as $brand)
+                        <option value="{{ $brand->getKey() }}" @selected((string) request('brand_id') === (string) $brand->getKey())>{{ $brand->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <select name="status" aria-label="Filter by status" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                <option value="">All statuses</option>
+                <option value="active" @selected(request('status') === 'active')>Active</option>
+                <option value="draft" @selected(request('status') === 'draft')>Draft</option>
+                <option value="featured" @selected(request('status') === 'featured')>Featured</option>
+            </select>
+            <select name="stock" aria-label="Filter by stock" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                <option value="">Any stock</option>
+                <option value="in" @selected(request('stock') === 'in')>In stock</option>
+                <option value="low" @selected(request('stock') === 'low')>Low stock</option>
+                <option value="out" @selected(request('stock') === 'out')>Out of stock</option>
+            </select>
+            <input name="min_price" type="number" min="0" step="0.01" value="{{ request('min_price') }}" aria-label="Minimum price" placeholder="Min price" class="h-9 w-28 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800 dark:text-zinc-50">
+            <input name="max_price" type="number" min="0" step="0.01" value="{{ request('max_price') }}" aria-label="Maximum price" placeholder="Max price" class="h-9 w-28 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800 dark:text-zinc-50">
+            <select name="sort" aria-label="Sort products" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                <option value="">Newest</option>
+                <option value="name_asc" @selected(request('sort') === 'name_asc')>Name A–Z</option>
+                <option value="price_asc" @selected(request('sort') === 'price_asc')>Price low–high</option>
+                <option value="price_desc" @selected(request('sort') === 'price_desc')>Price high–low</option>
+                <option value="stock_asc" @selected(request('sort') === 'stock_asc')>Stock low–high</option>
+                <option value="stock_desc" @selected(request('sort') === 'stock_desc')>Stock high–low</option>
+            </select>
             <x-button type="submit" class="">Filter</x-button>
         </form>
 
@@ -37,20 +68,47 @@
                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                         @foreach ($products as $product)
                             <tr>
-                                <td class="px-4 py-3 text-[13px] font-medium text-zinc-950 dark:text-zinc-50">{{ $product->name }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center gap-3">
+                                        @if ($product->primary_image_url)
+                                            <img src="{{ $product->primary_image_url }}" alt="" class="h-10 w-10 rounded-md object-cover">
+                                        @else
+                                            <div class="flex h-10 w-10 items-center justify-center rounded-md bg-zinc-100 text-[11px] text-zinc-400 dark:bg-zinc-900">—</div>
+                                        @endif
+                                        <div>
+                                            <p class="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">{{ $product->name }}</p>
+                                            <p class="mt-0.5 text-[11px] text-zinc-500">/{{ $product->slug }}</p>
+                                        </div>
+                                    </div>
+                                </td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($product, 'sku', '-') }}</td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($product, 'category.name', '-') }}</td>
                                 <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) data_get($product, 'price', 0), 2) }}</td>
-                                <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($product, 'stock', data_get($product, 'inventory.quantity', '-')) }}</td>
+                                <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">
+                                    {{ (int) $product->stock_quantity }}
+                                    @if ((int) $product->stock_quantity <= (int) $product->low_stock_threshold)
+                                        <span class="ml-1 text-[11px] text-amber-600">Low</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3 text-[13px]"><x-badge :type="$product->is_active ? 'success' : 'neutral'">{{ $product->is_active ? 'Active' : 'Inactive' }}</x-badge></td>
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center justify-end gap-3 text-[13px]">
+                                <td class="px-4 py-3" x-data="{ open: false }">
+                                    <div class="relative flex items-center justify-end" x-data="{ menu: false }">
+                                        <button type="button" @click="menu = !menu" @click.outside="menu = false" class="rounded-md border border-zinc-200 px-2 py-1 text-[12px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">Actions</button>
+                                        <div x-show="menu" x-cloak class="absolute right-0 top-8 z-20 w-36 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
                                         <a href="{{ route('admin.products.edit', $product) }}" class="font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Edit</a>
-                                        <form method="POST" action="{{ route('admin.products.destroy', $product) }}" onsubmit="return confirm('Delete this product?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="font-medium text-red-600 hover:underline dark:text-red-400">Delete</button>
-                                        </form>
+                                            <form method="POST" action="{{ route('admin.products.duplicate', $product) }}">@csrf<button type="submit" class="block w-full rounded-md px-3 py-2 text-left text-[13px] hover:bg-zinc-50 dark:hover:bg-zinc-900">Duplicate</button></form>
+                                            <button type="button" @click="open = true; menu = false" class="block w-full rounded-md px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Archive</button>
+                                        </div>
+                                        <div x-show="open" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/40 p-4" role="dialog" aria-modal="true">
+                                            <div class="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-950">
+                                                <p class="text-[14px] font-semibold">Archive product?</p>
+                                                <p class="mt-2 text-[13px] text-zinc-500">{{ $product->name }} will be removed from the storefront.</p>
+                                                <div class="mt-5 flex justify-end gap-2">
+                                                    <button type="button" @click="open = false" class="rounded-md px-3 py-2 text-[13px]">Cancel</button>
+                                                    <form method="POST" action="{{ route('admin.products.destroy', $product) }}">@csrf @method('DELETE')<button type="submit" class="rounded-md bg-red-600 px-3 py-2 text-[13px] font-medium text-white">Archive</button></form>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>

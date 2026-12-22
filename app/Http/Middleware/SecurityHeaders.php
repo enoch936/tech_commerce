@@ -42,14 +42,19 @@ class SecurityHeaders
     private function csp(string $nonce, bool $isAdmin): string
     {
         if ($isAdmin) {
-            // Admin temporarily allows Tailwind CDN + Alpine until Package E2 bundles assets locally via Vite.
+            $viteSources = app()->environment(['local', 'testing'])
+                ? ' http://localhost:5173 http://127.0.0.1:5173'
+                : '';
+            $viteWebSocketSources = app()->environment(['local', 'testing'])
+                ? ' ws://localhost:5173 ws://127.0.0.1:5173'
+                : '';
             return implode('; ', [
                 "default-src 'self'",
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net",
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net{$viteSources}",
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{$viteSources}",
                 "font-src 'self' https://fonts.gstatic.com data:",
                 "img-src 'self' https: data: blob:",
-                "connect-src 'self'",
+                "connect-src 'self'{$viteWebSocketSources}",
                 "frame-ancestors 'none'",
                 "object-src 'none'",
                 "base-uri 'self'",

@@ -11,10 +11,24 @@ use Illuminate\Validation\Rule;
 
 class CmsPageController extends AdminController
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('viewAny', CmsPage::class);
-        $pages = CmsPage::query()->orderBy('title')->paginate(20);
+
+        $pages = CmsPage::query()
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('title', 'like', $term)->orWhere('slug', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'newest' => $pages->latest(),
+            'oldest' => $pages->oldest(),
+            default => $pages->orderBy('title'),
+        };
+
+        $pages = $pages->paginate(20)->withQueryString();
 
         return view('admin.pages.index', compact('pages'));
     }

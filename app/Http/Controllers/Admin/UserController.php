@@ -36,7 +36,15 @@ class UserController extends AdminController
             $query->where('is_active', $request->string('status')->toString() === 'active');
         }
 
-        $users = $query->latest()->paginate(20)->withQueryString();
+        match ($request->string('sort')->toString()) {
+            'name' => $query->orderBy('name')->orderBy('id'),
+            'orders' => $query->orderByDesc('orders_count')->orderByDesc('id'),
+            'spend' => $query->orderByDesc('lifetime_spend')->orderByDesc('id'),
+            'oldest' => $query->oldest(),
+            default => $query->latest(),
+        };
+
+        $users = $query->paginate(20)->withQueryString();
         $roles = Role::query()->orderBy('name')->get(['id', 'name', 'slug']);
 
         return view('admin.users.index', compact('users', 'roles'));

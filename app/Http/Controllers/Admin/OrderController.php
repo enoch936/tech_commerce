@@ -57,7 +57,14 @@ class OrderController extends AdminController
             });
         }
 
-        $orders = $query->latest()->paginate(20)->withQueryString();
+        match ($request->string('sort')->toString()) {
+            'oldest' => $query->oldest(),
+            'total_asc' => $query->orderBy('grand_total')->orderByDesc('id'),
+            'total_desc' => $query->orderByDesc('grand_total')->orderByDesc('id'),
+            default => $query->latest(),
+        };
+
+        $orders = $query->paginate(20)->withQueryString();
         $statusCounts = Order::query()
             ->select('status', DB::raw('COUNT(*) as aggregate'))
             ->groupBy('status')

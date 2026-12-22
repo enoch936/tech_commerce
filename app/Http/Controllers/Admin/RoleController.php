@@ -12,11 +12,28 @@ use Illuminate\Support\Str;
 
 class RoleController extends AdminController
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('viewAny', Role::class);
 
-        $roles = Role::query()->with('permissions')->withCount('users')->orderBy('id')->paginate(15);
+        $roles = Role::query()
+            ->with('permissions')
+            ->withCount('users')
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('name', 'like', $term)
+                    ->orWhere('slug', 'like', $term)
+                    ->orWhere('description', 'like', $term));
+            })
+            ->when($request->filled('default'), fn ($q) => $q->where('is_default', $request->string('default')->toString() === 'yes'));
+
+        match ($request->string('sort')->toString()) {
+            'name' => $roles->orderBy('name'),
+            'users' => $roles->orderByDesc('users_count')->orderBy('name'),
+            default => $roles->orderBy('id'),
+        };
+
+        $roles = $roles->paginate(15)->withQueryString();
         $permissions = Permission::query()->orderBy('group')->orderBy('name')->get(['id', 'name', 'group', 'slug']);
 
         return view('admin.roles.index', compact('roles', 'permissions'));

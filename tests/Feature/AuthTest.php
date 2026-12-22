@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\Concerns\CreatesCommerceData;
 use Tests\TestCase;
 
@@ -62,5 +64,26 @@ class AuthTest extends TestCase
             'email' => 'known@example.test',
             'password' => 'wrong-password',
         ])->assertStatus(401);
+    }
+
+    public function test_legacy_password_hash_is_accepted_and_rehashed_on_web_login(): void
+    {
+        $user = $this->customer([
+            'email' => 'legacy@example.test',
+        ]);
+        $legacyHash = Hash::driver('bcrypt')->make('LegacyPass123');
+        DB::table('users')->where('id', $user->id)->update(['password' => $legacyHash]);
+        $user->refresh();
+
+        $this->assertStringStartsWith('$2y$', (string) $user->password);
+
+        $this->post('/login', [
+            'email' => 'legacy@example.test',
+            'password' => 'LegacyPass123',
+        ])->assertRedirect(route('orders.index'));
+
+        $user->refresh();
+        $this->assertStringStartsWith('$argon2id$', (string) $user->password);
+        $this->assertTrue(Hash::check('LegacyPass123', (string) $user->password));
     }
 }

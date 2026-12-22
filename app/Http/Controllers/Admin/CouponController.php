@@ -14,9 +14,19 @@ class CouponController extends AdminController
         $this->authorize('viewAny', Coupon::class);
 
         $coupons = Coupon::query()
-            ->when($request->filled('q'), fn ($q) => $q->where('code', 'like', '%'.$request->string('q')->toString().'%'))
-            ->latest()
-            ->paginate(20)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('code', 'like', $term)->orWhere('name', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'code' => $coupons->orderBy('code'),
+            'usage' => $coupons->orderByDesc('used_count')->orderByDesc('id'),
+            default => $coupons->latest(),
+        };
+
+        $coupons = $coupons->paginate(20)
             ->withQueryString();
 
         return view('admin.coupons.index', compact('coupons'));

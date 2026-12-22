@@ -4,9 +4,13 @@
 @section('heading', 'Order details')
 
 @section('content')
-    <div class="mb-5 flex items-center justify-between">
+    <div class="mb-5 flex items-center justify-between gap-3">
         <a href="{{ route('admin.orders.index') }}" class="text-[13px] font-medium text-zinc-950 underline-offset-4 hover:underline dark:text-zinc-50">Back to orders</a>
-        <x-badge :type="data_get($order, 'status') === 'delivered' ? 'success' : 'warning'">{{ data_get($order, 'status', 'pending') }}</x-badge>
+        <div class="flex items-center gap-2">
+            <a href="{{ route('admin.orders.invoice',$order) }}" target="_blank" class="rounded-md border border-zinc-200 px-3 py-1.5 text-[12px] font-medium dark:border-zinc-800">Invoice</a>
+            <a href="{{ route('admin.orders.packingSlip',$order) }}" target="_blank" class="rounded-md border border-zinc-200 px-3 py-1.5 text-[12px] font-medium dark:border-zinc-800">Packing slip</a>
+            <x-badge :type="data_get($order, 'status') === 'delivered' ? 'success' : 'warning'">{{ data_get($order, 'status', 'pending') }}</x-badge>
+        </div>
     </div>
 
     <div class="grid gap-6 xl:grid-cols-3">
@@ -23,7 +27,7 @@
                     </div>
                     <div>
                         <dt class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Customer</dt>
-                        <dd class="mt-1 text-[13px] text-zinc-950 dark:text-zinc-50">{{ data_get($order, 'customer.name') ?? data_get($order, 'email') ?? '-' }}</dd>
+                        <dd class="mt-1 text-[13px] text-zinc-950 dark:text-zinc-50">{{ $order->customer_name ?: $order->customer_email ?: '-' }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Payment</dt>
@@ -35,7 +39,7 @@
                     </div>
                     <div>
                         <dt class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Total</dt>
-                        <dd class="mt-1 text-lg font-semibold text-zinc-950 dark:text-zinc-50">{{ number_format((float) data_get($order, 'total', 0), 2) }}</dd>
+                        <dd class="mt-1 text-lg font-semibold text-zinc-950 dark:text-zinc-50">{{ number_format((float) $order->grand_total, 2) }} {{ $order->currency }}</dd>
                     </div>
                 </dl>
             </x-card>
@@ -50,10 +54,10 @@
                             <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                                 @foreach ($items as $item)
                                     <tr>
-                                        <td class="px-4 py-3 text-[13px] font-medium text-zinc-950 dark:text-zinc-50">{{ data_get($item, 'product.name') ?? data_get($item, 'name') ?: 'Product #'.data_get($item, 'product_id', '') }}</td>
+                                        <td class="px-4 py-3 text-[13px] font-medium text-zinc-950 dark:text-zinc-50">{{ $item->product_name ?: 'Product #'.$item->product_id }}</td>
                                         <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ data_get($item, 'quantity', 1) }}</td>
-                                        <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) data_get($item, 'price', 0), 2) }}</td>
-                                        <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) data_get($item, 'total', (float) data_get($item, 'price', 0) * (int) data_get($item, 'quantity', 1)), 2) }}</td>
+                                        <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) $item->unit_price, 2) }}</td>
+                                        <td class="px-4 py-3 text-[13px] text-zinc-600 dark:text-zinc-400">{{ number_format((float) $item->line_total, 2) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -66,11 +70,14 @@
         <x-card title="Update status">
             <form method="POST" action="{{ route('admin.orders.updateStatus', $order) }}" class="space-y-5">
                 @csrf
-                @method('PUT')
+                @method('PATCH')
 
-                <x-select name="status" label="Order status" :options="['pending' => 'Pending', 'paid' => 'Paid', 'processing' => 'Processing', 'shipped' => 'Shipped', 'completed' => 'Completed', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled']" :value="data_get($order, 'status', 'pending')" />
-                <x-select name="payment_status" label="Payment status" :options="['pending' => 'Pending', 'paid' => 'Paid', 'failed' => 'Failed', 'refunded' => 'Refunded']" :value="data_get($order, 'payment_status', 'pending')" placeholder="Select payment status" />
-                <x-input name="tracking_number" label="Tracking number" :value="data_get($order, 'tracking_number')" />
+                <select name="status" required class="mt-1 h-9 w-full rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                    @foreach ($allowedNext as $status)
+                        <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                    @endforeach
+                </select>
+                <x-input name="note" label="Status note" :value="null" />
 
                 <x-button type="submit">Save status</x-button>
             </form>

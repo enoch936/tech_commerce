@@ -15,12 +15,25 @@ class BannerController extends AdminController
         $this->authorize('viewAny', Banner::class);
 
         $banners = Banner::query()
-            ->when($request->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$request->string('q')->toString().'%'))
-            ->orderBy('sort_order')
-            ->paginate(15)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('title', 'like', $term)->orWhere('subtitle', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'))
+            ->when($request->filled('placement'), fn ($q) => $q->where('placement', $request->string('placement')->toString()));
+
+        match ($request->string('sort')->toString()) {
+            'title' => $banners->orderBy('title'),
+            'newest' => $banners->latest(),
+            default => $banners->orderBy('sort_order')->orderBy('id'),
+        };
+
+        $banners = $banners->paginate(15)
             ->withQueryString();
 
-        return view('admin.banners.index', compact('banners'));
+        $placements = Banner::query()->select('placement')->distinct()->orderBy('placement')->pluck('placement');
+
+        return view('admin.banners.index', compact('banners', 'placements'));
     }
 
     public function create()

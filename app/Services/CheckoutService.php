@@ -127,14 +127,14 @@ class CheckoutService
     {
         $subtotal = round((float) array_sum(array_column($lines, 'line_total')), 2);
         $discount = $this->discount($subtotal, data_get($data, 'coupon_code'));
-        $shipping = max(0.0, $this->catalogService->floatSetting('store.shipping_fee'));
-        $freeShipping = max(0.0, $this->catalogService->floatSetting('store.free_shipping_threshold'));
+        $shipping = $this->storeFloatSetting('store.shipping_fee');
+        $freeShipping = $this->storeFloatSetting('store.free_shipping_threshold');
 
         if ($freeShipping > 0 && $subtotal >= $freeShipping) {
             $shipping = 0.0;
         }
 
-        $taxRate = max(0.0, $this->catalogService->floatSetting('store.tax_rate'));
+        $taxRate = $this->storeFloatSetting('store.tax_rate');
         $taxable = max(0.0, $subtotal - $discount);
         $tax = round($taxable * $taxRate / 100, 2);
         $total = round($taxable + $shipping + $tax, 2);
@@ -149,6 +149,11 @@ class CheckoutService
             'total' => $total,
             'currency' => $this->catalogService->currency(),
         ];
+    }
+
+    private function storeFloatSetting(string $key): float
+    {
+        return max(0.0, $this->catalogService->floatSetting($key));
     }
 
     private function discount(float $subtotal, mixed $code): float

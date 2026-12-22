@@ -8,9 +8,19 @@
         <div>
             <p class="text-[13px] text-zinc-500 dark:text-zinc-400">Track stock levels and update quantities.</p>
         </div>
-        <form method="GET" action="{{ route('admin.inventory.index') }}" class="flex items-center gap-2" role="search">
+        <form method="GET" action="{{ route('admin.inventory.index') }}" class="flex flex-wrap items-center gap-2" role="search">
             <label for="q" class="sr-only">Search inventory by product name</label>
             <input id="q" name="q" type="search" value="{{ request('q') }}" placeholder="Search product..." class="h-9 w-full rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] text-zinc-950 shadow-sm outline-none placeholder:text-zinc-400 focus-visible:ring-1 focus-visible:ring-zinc-950 sm:w-64 dark:border-zinc-800 dark:text-zinc-50 dark:focus-visible:ring-zinc-300">
+            <select name="tab" aria-label="Filter inventory" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                <option value="" @selected($tab !== 'low')>All stock</option>
+                <option value="low" @selected($tab === 'low')>Low stock</option>
+            </select>
+            <select name="sort" aria-label="Sort inventory" class="h-9 rounded-md border border-zinc-200 bg-transparent px-3 text-[13px] dark:border-zinc-800">
+                <option value="">Quantity low–high</option>
+                <option value="quantity_desc" @selected(request('sort') === 'quantity_desc')>Quantity high–low</option>
+                <option value="name" @selected(request('sort') === 'name')>Product name</option>
+                <option value="updated" @selected(request('sort') === 'updated')>Recently updated</option>
+            </select>
             <x-button type="submit" variant="secondary">Search</x-button>
         </form>
     </div>

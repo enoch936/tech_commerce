@@ -24,6 +24,7 @@ async function refreshCart() {
     // Keep existing UI state on transient failure without wiping cart badge silently
   } finally {
     cartLoading = false;
+    drawBag();
   }
 }
 

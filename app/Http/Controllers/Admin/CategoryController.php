@@ -20,10 +20,20 @@ class CategoryController extends AdminController
         $categories = Category::query()
             ->with(['parent'])
             ->withCount(['products', 'children'])
-            ->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%'.$request->string('q')->toString().'%'))
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->paginate(25)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('slug', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'name' => $categories->orderBy('name'),
+            'products' => $categories->orderByDesc('products_count')->orderBy('name'),
+            'newest' => $categories->latest(),
+            default => $categories->orderBy('sort_order')->orderBy('name'),
+        };
+
+        $categories = $categories->paginate(25)
             ->withQueryString();
 
         return view('admin.categories.index', compact('categories'));

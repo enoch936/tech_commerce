@@ -19,7 +19,7 @@
       <label class="chk"><input type="checkbox" id="fStock"> In stock</label>
       <label class="chk"><input type="checkbox" id="fRate"> 4.5 stars and up</label>
       <span class="pr"><input id="pMin" type="number" min="0" inputmode="numeric" aria-label="Minimum price" placeholder="Min {{ $currency ?? 'ETB' }}"><input id="pMax" type="number" min="0" inputmode="numeric" aria-label="Maximum price" placeholder="Max {{ $currency ?? 'ETB' }}"></span>
-      <select id="sort" aria-label="Sort"><option value="featured">Featured</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select>
+      <select id="sort" aria-label="Sort"><option value="featured">Featured</option><option value="popular">Popular</option><option value="newest">Newest</option><option value="name">Name: A to Z</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select>
     </div>
     <div class="grid" id="grid">
       @forelse($products as $p)

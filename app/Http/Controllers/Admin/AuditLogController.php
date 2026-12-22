@@ -17,9 +17,23 @@ class AuditLogController extends AdminController
 
         $logs = AuditLog::query()
             ->with('user')
-            ->when($request->filled('event'), fn ($q) => $q->where('event', 'like', '%'.$request->string('event')->toString().'%'))
-            ->latest()
-            ->paginate(30)
+            ->when($request->filled('event'), function ($q) use ($request): void {
+                $term = '%'.$request->string('event')->toString().'%';
+                $q->where(function ($inner) use ($term): void {
+                    $inner->where('event', 'like', $term)
+                        ->orWhere('ip_address', 'like', $term)
+                        ->orWhereHas('user', fn ($user) => $user->where('email', 'like', $term));
+                });
+            })
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->string('from')->toString()))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->string('to')->toString()));
+
+        match ($request->string('sort')->toString()) {
+            'oldest' => $logs->oldest(),
+            default => $logs->latest(),
+        };
+
+        $logs = $logs->paginate(30)
             ->withQueryString();
 
         $logins = AuditLog::query()

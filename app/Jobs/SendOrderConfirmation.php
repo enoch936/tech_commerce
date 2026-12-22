@@ -29,13 +29,12 @@ class SendOrderConfirmation implements ShouldQueue
             'type' => 'order_confirmation',
             'title' => 'Order confirmed',
             'message' => 'Your order '.$data['order_number'].' has been confirmed.',
-            'data' => json_encode([
+            'data' => [
                 'order_id' => $data['id'],
                 'order_number' => $data['order_number'],
                 'total' => $data['total'],
                 'currency' => $data['currency'],
-            ]),
-            'is_read' => false,
+            ],
         ]);
     }
 }

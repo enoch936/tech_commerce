@@ -5,7 +5,7 @@ Target: cPanel shared hosting (PHP 8.4.27 or later, MySQL/MariaDB, no Redis, no 
 ## 1. Prepare the account
 
 - Select **PHP 8.4** in MultiPHP Manager / Select PHP Version. PHP **8.4.27+** is required; older 8.4 builds are not supported.
-- Enable extensions: `bcmath`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `mbstring`, `mysqlnd`, `openssl`, `pdo_mysql`, `pdo_sqlite` (tests only), `tokenizer`, `xml`, `zip`.
+- Enable extensions for both the web PHP runtime and CLI: `bcmath`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `mbstring`, `mysqlnd`, `openssl`, `pdo_mysql`, `pdo_sqlite` (tests only), `tokenizer`, `xml`, `zip`. GD is required for secure image decoding, metadata stripping, and resizing; enabling it only for CLI does not enable it for the web server.
 - Create a MySQL database and user in cPanel and note the database name, username, password and host.
 - Confirm SSH access (or cPanel Terminal) is available for Composer and Artisan commands.
 
@@ -54,6 +54,7 @@ DB_PORT=3306
 DB_DATABASE=DB_NAME
 DB_USERNAME=DB_USER
 DB_PASSWORD=DB_PASSWORD
+HASH_VERIFY=false
 
 CACHE_DRIVER=file
 SESSION_DRIVER=file
@@ -78,6 +79,11 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 ```
+
+Keep `HASH_VERIFY=false` while the database may contain password hashes created
+with an older algorithm. Laravel rehashes passwords with the configured driver
+after a successful login. Once all legacy hashes have been upgraded, set
+`HASH_VERIFY=true` to require the configured algorithm.
 
 ## 5. Database migrations
 
@@ -110,6 +116,8 @@ Use the PHP 8.4 binary path reported by `which php` or cPanel's Select PHP Versi
 ```
 
 `flock -n` prevents overlapping workers; `--stop-when-empty` keeps each run short. On a VPS or when SSH daemons are permitted, prefer a supervisor-managed `php artisan queue:work --tries=3 --timeout=60` process instead. Failed jobs are inspected with `php artisan queue:failed`; retry with `php artisan queue:retry all`.
+
+The admin notification center and navigation counts use authenticated database-backed requests every 10 seconds; they do not require Redis, a queue worker, or a WebSocket daemon. Changes to the current admin resource reload its list automatically unless a form has unsaved edits.
 
 ## 7. HTTPS and security
 

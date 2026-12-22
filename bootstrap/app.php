@@ -1,5 +1,7 @@
 <?php
 
+use App\Exceptions\ImageProcessingUnavailableException;
+use App\Exceptions\InvalidUploadException;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -23,6 +25,28 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
             return $request->is('api/*') || $request->expectsJson();
+        });
+
+        $exceptions->render(function (ImageProcessingUnavailableException $exception, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error' => $exception->errorCode(),
+                ], $exception->status());
+            }
+
+            return back()->with('error', $exception->getMessage())->withInput();
+        });
+
+        $exceptions->render(function (InvalidUploadException $exception, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error' => $exception->errorCode(),
+                ], $exception->status());
+            }
+
+            return back()->with('error', $exception->getMessage())->withInput();
         });
     })
     ->create();

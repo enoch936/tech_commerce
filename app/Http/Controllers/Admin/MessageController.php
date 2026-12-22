@@ -13,9 +13,22 @@ class MessageController extends AdminController
         $this->authorize('viewAny', ContactMessage::class);
 
         $messages = ContactMessage::query()
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
-            ->latest()
-            ->paginate(20)
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('name', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhere('subject', 'like', $term)
+                    ->orWhere('message', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()));
+
+        match ($request->string('sort')->toString()) {
+            'oldest' => $messages->oldest(),
+            'name' => $messages->orderBy('name')->orderByDesc('id'),
+            default => $messages->latest(),
+        };
+
+        $messages = $messages->paginate(20)
             ->withQueryString();
 
         return view('admin.messages.index', compact('messages'));

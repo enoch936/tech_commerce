@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ImageProcessingUnavailableException;
 use App\Exceptions\InvalidUploadException;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
@@ -288,7 +289,7 @@ class SecureUploadService
     private function decodeImage(string $path, string $mime): \GdImage
     {
         if (! extension_loaded('gd')) {
-            throw new InvalidUploadException('Image processing extension (GD) is required.');
+            throw new ImageProcessingUnavailableException;
         }
 
         $source = match ($mime) {

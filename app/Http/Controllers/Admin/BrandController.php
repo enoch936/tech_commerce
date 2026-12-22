@@ -18,8 +18,15 @@ class BrandController extends AdminController
         $brands = Brand::query()
             ->withCount('products')
             ->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%'.$request->string('q')->toString().'%'))
-            ->orderBy('name')
-            ->paginate(20)
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'products' => $brands->orderByDesc('products_count')->orderBy('name'),
+            'newest' => $brands->latest(),
+            default => $brands->orderBy('name'),
+        };
+
+        $brands = $brands->paginate(20)
             ->withQueryString();
 
         return view('admin.brands.index', compact('brands'));

@@ -8,10 +8,25 @@ use Illuminate\Http\Request;
 
 class DeliveryZoneController extends AdminController
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('viewAny', DeliveryZone::class);
-        $zones = DeliveryZone::query()->orderBy('sort_order')->orderBy('city')->get();
+
+        $zones = DeliveryZone::query()
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $term = '%'.$request->string('q')->toString().'%';
+                $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('city', 'like', $term));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
+
+        match ($request->string('sort')->toString()) {
+            'city' => $zones->orderBy('city')->orderBy('name'),
+            'fee' => $zones->orderBy('fee')->orderBy('city'),
+            'fee_desc' => $zones->orderByDesc('fee')->orderBy('city'),
+            default => $zones->orderBy('sort_order')->orderBy('city'),
+        };
+
+        $zones = $zones->paginate(20)->withQueryString();
 
         return view('admin.delivery-zones.index', compact('zones'));
     }
