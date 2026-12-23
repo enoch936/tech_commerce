@@ -87,14 +87,18 @@ class CatalogService
     public function presentProduct(Product $product): array
     {
         $id = (int) data_get($product, 'id', 0);
-        $category = data_get($product, 'category_id') ? $this->catalog->findCategory((int) data_get($product, 'category_id')) : null;
-        $brand = data_get($product, 'brand_id') ? $this->catalog->findBrand((int) data_get($product, 'brand_id')) : null;
+        $category = $product->relationLoaded('category') ? $product->category : (data_get($product, 'category_id') ? $this->catalog->findCategory((int) data_get($product, 'category_id')) : null);
+        $brand = $product->relationLoaded('brand') ? $product->brand : (data_get($product, 'brand_id') ? $this->catalog->findBrand((int) data_get($product, 'brand_id')) : null);
 
-        $images = $this->catalog->images($id);
+        $images = $product->relationLoaded('images') ? $product->images : $this->catalog->images($id);
         $primaryImage = (string) (data_get($product, 'primary_image_url')
             ?: data_get($images->firstWhere('is_primary', true), 'url')
             ?: data_get($images->first(), 'url')
             ?: '');
+
+        $options = $product->relationLoaded('options') ? $product->options : $this->catalog->options($id);
+        $variants = $product->relationLoaded('variants') ? $product->variants : $this->catalog->variants($id);
+        $reviews = $product->relationLoaded('reviews') ? $product->reviews : $this->catalog->reviews($id);
 
         return [
             'id' => $id,
@@ -134,7 +138,7 @@ class CatalogService
                 'product_variant_id' => data_get($image, 'product_variant_id'),
                 'colour_option_value_id' => data_get($image, 'colour_option_value_id'),
             ])->values()->all(),
-            'options' => $this->catalog->options($id)->map(fn ($option): array => [
+            'options' => $options->map(fn ($option): array => [
                 'id' => (int) data_get($option, 'id', 0),
                 'name' => data_get($option, 'name'),
                 'slug' => data_get($option, 'slug'),
@@ -146,7 +150,7 @@ class CatalogService
                     'hex' => data_get($value, 'hex'),
                 ])->values()->all(),
             ])->values()->all(),
-            'variants' => $this->catalog->variants($id)->map(fn ($variant): array => [
+            'variants' => $variants->map(fn ($variant): array => [
                 'id' => (int) data_get($variant, 'id', 0),
                 'name' => data_get($variant, 'name'),
                 'sku' => data_get($variant, 'sku'),
@@ -162,7 +166,7 @@ class CatalogService
                     'hex' => data_get($value, 'hex'),
                 ])->values()->all(),
             ])->values()->all(),
-            'reviews' => $this->catalog->reviews($id)->map(fn ($review): array => [
+            'reviews' => $reviews->map(fn ($review): array => [
                 'id' => (int) data_get($review, 'id', 0),
                 'user_id' => data_get($review, 'user_id'),
                 'rating' => (int) data_get($review, 'rating', 0),

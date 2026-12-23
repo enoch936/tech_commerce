@@ -102,6 +102,7 @@ class CatalogRepository
     public function featuredProducts(int $limit = 8): Collection
     {
         return CatalogCache::remember("featured:{$limit}", static fn (): Collection => Product::query()
+            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'reviews' => fn ($q) => $q->where('is_approved', 1)->orderByDesc('id')->limit(10)])
             ->where('is_active', 1)
             ->where('is_featured', 1)
             ->orderByDesc('published_at')
@@ -116,7 +117,10 @@ class CatalogRepository
 
     public function findProductBySlug(string $slug): ?Product
     {
-        return Product::query()->where('slug', $slug)->first();
+        return Product::query()
+            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'reviews' => fn ($q) => $q->where('is_approved', 1)->orderByDesc('id')->limit(10)])
+            ->where('slug', $slug)
+            ->first();
     }
 
     public function findVariant(int $variantId): ?ProductVariant

@@ -44,8 +44,10 @@
         value: "true"
       - key: CACHE_STORE
         value: file
+      - key: DB_PERSISTENT
+        value: "true"
       - key: QUEUE_CONNECTION
-        value: database
+        value: sync
       - key: DB_QUEUE_TABLE
         value: jobs
       - key: HASH_VERIFY
