@@ -25,6 +25,39 @@ document.addEventListener("click", e => {
     fetchProducts();
     return;
   }
+  if (t.closest("#toggleFilters")) {
+    const button = t.closest("#toggleFilters");
+    const panel = $("filtersPanel");
+    const layout = $("catalogLayout");
+    if (matchMedia("(max-width:760px)").matches) {
+      const isOpen = layout?.classList.toggle("drawer-open") || false;
+      document.body.classList.toggle("filter-drawer-open", isOpen);
+      button.setAttribute("aria-expanded", String(isOpen));
+      button.setAttribute("aria-label", isOpen ? "Hide filters" : "Show filters");
+      button.title = isOpen ? "Hide filters" : "Show filters";
+      panel?.setAttribute("aria-hidden", String(!isOpen));
+      if (isOpen) $("closeFilters")?.focus();
+      return;
+    }
+    if (panel) {
+      const isOpen = Boolean(layout?.classList.contains("filters-hidden"));
+      button.setAttribute("aria-expanded", String(isOpen));
+      layout?.classList.toggle("filters-hidden", !isOpen);
+      panel.setAttribute("aria-hidden", String(!isOpen));
+      button.setAttribute("aria-label", isOpen ? "Hide filters" : "Show filters");
+      button.title = isOpen ? "Hide filters" : "Show filters";
+    }
+    return;
+  }
+  const clearFilter = t.closest("[data-clear-filter]");
+  if (clearFilter) {
+    clearShopFilters(clearFilter.dataset.clearFilter);
+    return;
+  }
+  if (t.closest("#clearFilters")) {
+    clearShopFilters();
+    return;
+  }
   if (t.closest("[data-fav]")) {
     e.stopPropagation();
     const b = t.closest("[data-fav]");
@@ -164,6 +197,12 @@ document.addEventListener("submit", e => {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !busy) {
+    const layout = $("catalogLayout");
+    if (layout?.classList.contains("drawer-open")) {
+      closeFilterDrawer();
+      $("toggleFilters")?.focus();
+      return;
+    }
     closeAll();
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -176,11 +215,59 @@ document.addEventListener("keydown", e => {
   }
 });
 
+addEventListener("popstate", () => {
+  syncFiltersFromUrl();
+  renderCats();
+  renderActiveFilters();
+  fetchProducts();
+});
+
 ["q", "pMin", "pMax"].forEach(id => {
   const el = $(id);
-  if (el) el.addEventListener("input", scheduleProductFetch);
+  if (el) el.addEventListener("input", () => {
+    renderActiveFilters();
+    scheduleProductFetch();
+  });
 });
-["fStock", "fRate", "sort"].forEach(id => {
+["fStock", "fSale", "fBrand", "minRating", "minDiscount", "sort"].forEach(id => {
   const el = $(id);
-  if (el) el.addEventListener("change", fetchProducts);
+  if (el) el.addEventListener("change", () => {
+    renderActiveFilters();
+    fetchProducts();
+  });
+});
+
+function closeFilterDrawer() {
+  const layout = $("catalogLayout");
+  layout?.classList.remove("drawer-open");
+  document.body.classList.remove("filter-drawer-open");
+  $("filtersPanel")?.setAttribute("aria-hidden", "true");
+  $("toggleFilters")?.setAttribute("aria-expanded", "false");
+  $("toggleFilters")?.setAttribute("aria-label", "Show filters");
+  if ($("toggleFilters")) $("toggleFilters").title = "Show filters";
+}
+
+["closeFilters", "filterOverlay", "showResults"].forEach(id => {
+  $(id)?.addEventListener("click", closeFilterDrawer);
+});
+
+const brandSearch = $("brandSearch");
+const brandSelect = $("fBrand");
+brandSearch?.addEventListener("input", () => {
+  if (!brandSelect) return;
+  let brands = [];
+  try { brands = JSON.parse(brandSelect.dataset.brandOptions || "[]"); } catch { brands = []; }
+  const query = brandSearch.value.trim().toLowerCase();
+  const selected = brandSelect.value;
+  const filtered = brands.filter(([id, name]) => String(name).toLowerCase().includes(query));
+  brandSelect.innerHTML = `<option value="">All brands</option>${filtered.map(([id, name]) =>
+    `<option value="${Number(id)}">${esc(name)}</option>`
+  ).join("")}`;
+  brandSelect.value = filtered.some(([id]) => String(id) === selected) ? selected : "";
+});
+
+$$(".filter-group").forEach(group => {
+  const summary = group.querySelector("summary");
+  summary?.setAttribute("aria-expanded", String(group.open));
+  group.addEventListener("toggle", () => summary?.setAttribute("aria-expanded", String(group.open)));
 });

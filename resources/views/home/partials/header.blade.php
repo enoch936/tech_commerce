@@ -12,7 +12,6 @@
     <form method="POST" action="{{ route('logout') }}" style="display:inline">@csrf<button class="pill ghost" type="submit">Sign out</button></form>
     @endif
     @endguest
-    <a class="pill ghost" href="{{ route('locale.switch', app()->getLocale() === 'am' ? 'en' : 'am') }}" aria-label="Switch language">{{ app()->getLocale() === 'am' ? 'EN' : 'አማ' }}</a>
     <button class="pill solid" id="openBag" type="button" aria-label="Open bag">Bag <span class="bagn" id="bagN">0</span></button>
   </div>
 </div></header>

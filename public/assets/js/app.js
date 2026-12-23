@@ -37,9 +37,16 @@ async function bootStorefront() {
 
   if (homeResult.status === "fulfilled") {
     hydrateHomeData(homeResult.value);
+    renderBrandFilter();
+    syncFiltersFromUrl();
     buildFleet();
     renderCats();
-    render();
+    renderActiveFilters();
+    const hasShopQuery = [...new URLSearchParams(location.search).keys()].some(key => [
+      "q", "search", "category", "brand_id", "min_price", "max_price", "in_stock", "on_sale", "min_rating", "min_discount", "sort",
+    ].includes(key));
+    if (hasShopQuery) fetchProducts();
+    else render();
     onScroll();
   } else {
     fetchProducts();

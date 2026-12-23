@@ -144,7 +144,6 @@ class HomeModel
             'hero' => [
                 'wordmark_text' => 'EASY TECH',
                 'wordmark_palette' => ['#2f6bff', '#8b5cf6', '#ec4899', '#f59e0b', '#14b8a6'],
-                'chips' => ['Laptops', 'Gaming PCs', 'Parts', 'Setup help'],
                 'title' => 'Every machine.<br>One easy store.',
                 'copy' => 'Laptops, gaming rigs and the gear around them, picked by people who build PCs for a living.',
                 'secondTitle' => 'Open it up.',

@@ -32,6 +32,8 @@ class CatalogController extends ApiController
             'min_price',
             'max_price',
             'min_rating',
+            'min_discount',
+            'on_sale',
             'per_page',
         ])));
     }

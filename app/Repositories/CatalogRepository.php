@@ -55,6 +55,17 @@ class CatalogRepository
         $query->when(isset($filters['min_rating']) && is_numeric($filters['min_rating']), function (Builder $q) use ($filters): Builder {
             return $q->where('rating_average', '>=', max(0.0, min(5.0, (float) $filters['min_rating'])));
         });
+        $query->when(isset($filters['min_discount']) && is_numeric($filters['min_discount']), function (Builder $q) use ($filters): Builder {
+            $minimumDiscount = max(0.0, min(100.0, (float) $filters['min_discount']));
+
+            return $q->whereNotNull('compare_at_price')
+                ->where('compare_at_price', '>', 0)
+                ->whereColumn('compare_at_price', '>', 'price')
+                ->whereRaw('((compare_at_price - price) * 100.0) >= (compare_at_price * ?)', [$minimumDiscount]);
+        });
+        $query->when(isset($filters['on_sale']) && filter_var($filters['on_sale'], FILTER_VALIDATE_BOOLEAN), function (Builder $q): Builder {
+            return $q->whereNotNull('compare_at_price')->whereColumn('compare_at_price', '>', 'price');
+        });
         $query->when($filters['search'] ?? null, function (Builder $q, string $search): Builder {
             $term = trim($search);
             if ($term === '') {

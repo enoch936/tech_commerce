@@ -1,28 +1,48 @@
 /* ============ HERO: scroll-driven laptop ============ */
 const stageTrack=$("stageTrack"),rig=$("rig"),laptop=$("laptop"),lid=$("lid"),deck=$("deck"),shadow=$("shadow");
 const c1=$("copy1"),c2=$("copy2"),c3=$("copy3"),hint=$("hint"),slides=$$(".slide");
+const heroTurnTag=$("heroTurnTag");
+const heroSideImage=$("heroSideImage");
 const wordmark=$("easytechWordmark"),wordLetters=wordmark ? $$("span",wordmark) : [];
 let lastSlide=0;
 function heroFrame(){
   const r=stageTrack.getBoundingClientRect(),h=r.height-innerHeight;
   const t=clamp(-r.top/h);                       /* 0 → 1 across the hero */
+  if(heroSideImage&&rig){
+    const stage=$("stage"),stageTop=stage?stage.getBoundingClientRect().top:0;
+    const pc=rig.getBoundingClientRect();
+    const target=(pc.top+pc.height/2)-(stageTop+64+heroSideImage.offsetHeight/2);
+    const align=ease(seg(t,.14,.42));
+    const descend=ease(seg(t,.42,1));
+    const endOffset=innerHeight-heroSideImage.offsetHeight-stageTop-64;
+    const offset=t<.42?target*align:target+descend*(endOffset-target);
+    heroSideImage.style.setProperty("--hero-image-offset",`${offset}px`);
+    const white=ease(seg(t,.34,.42))*(1-ease(seg(t,.42,.56)));
+    heroSideImage.style.setProperty("--hero-image-white",String(white));
+  }
   /* beat 1: headline up, laptop closed & small, 0-.16 */
   const a=ease(seg(t,0,.16));
-  c1.style.opacity=1-a;c1.style.transform=`translateY(${-a*60}px) scale(${1-a*.05})`;
+  if(c1){c1.style.opacity=1-a;c1.style.transform=`translateY(${-a*60}px) scale(${1-a*.05})`}
   if(wordmark){
     const intro=ease(seg(t,0,.34));
     const turn=ease(seg(t,.42,.8));
     const out=ease(seg(t,.84,1));
-    wordmark.style.transform=`translate(-50%,-50%) translateY(${lerp(34,-4,intro)+Math.sin(turn*Math.PI)*-20-out*60}px) scale(${lerp(.62,1,intro)*lerp(1,.9,out)}) rotateX(${lerp(18,-8,turn)}deg) rotateY(${lerp(-35,325,turn)}deg)`;
+    // The title follows the laptop timeline, but counter-rotates to remain billboard upright.
+    wordmark.style.transform=`translate(-50%,-50%) translateY(${lerp(34,-4,intro)+Math.sin(turn*Math.PI)*-20-out*60}px) scale(${lerp(.62,1,intro)*lerp(1,.9,out)}) rotateX(${lerp(0,-Math.sin(turn*Math.PI)*4,turn)}deg) rotateY(${-Math.sin(turn*Math.PI)*0}deg)`;
     wordmark.style.opacity=1-out;
     wordLetters.forEach((letter,index)=>{
       if(REDUCE){letter.style.opacity="1";letter.style.transform="none";return}
       const delay=index*(.09);
       const letterIntro=ease(seg(t,0,.34));
       const stagger=ease(seg(t,delay,delay+.12));
-      letter.style.opacity=stagger;
-      letter.style.transform=`translateY(${lerp(22,0,stagger)}px) rotateY(${lerp(-90,360,turn)}deg)`;
+      letter.style.opacity=1;
+      letter.style.transform=`translateY(${lerp(10,0,stagger)}px)`;
     });
+  }
+  if(heroTurnTag){
+    const tagIn=ease(seg(t,.44,.58))*(1-ease(seg(t,.72,.84)));
+    heroTurnTag.style.opacity=tagIn;
+    heroTurnTag.style.transform=`translate(-50%,${(1-tagIn)*12}px)`;
   }
   /* beat 2: lid opens, laptop rises, .12-.4 */
   const open=ease(seg(t,.12,.42));

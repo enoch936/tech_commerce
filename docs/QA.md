@@ -8,10 +8,13 @@ Manual verification checklist. Run against a build with seeded categories/produc
 2. Confirm the hero renders, scroll drives the white hero/3D laptop scene, and no hero CTA buttons are present.
 3. Confirm the fleet section pins and swatches change the laptop colour; check the bento story, service and CTA sections.
 4. Confirm the product grid loads, search filters, category filters and sorting all work, and prices display as ETB.
-5. Open a product detail layer, change colour/edition, add to bag and confirm the bag count updates.
-6. Reload the page: the bag persists; no JavaScript errors appear in DevTools.
-7. Resize to mobile and tablet widths; confirm no horizontal overflow and the bag drawer works.
-8. Check `GET /api/catalog/home` returns 200 and `GET /api/docs/openapi` returns the OpenAPI document.
+5. Open the vertical filter sidebar; collapse/expand the whole sidebar and individual sections. Test category, brand, minimum/maximum price, rating, discount thresholds, in-stock and on-sale facets; remove a filter chip and use Clear all.
+6. Copy a filtered URL, reload it and confirm the same controls/results are restored; confirm unrelated query parameters remain intact.
+7. At 360px width, open Filters and confirm every control fits without horizontal overflow inside the panel.
+8. Open a product detail layer, change colour/edition, add to bag and confirm the bag count updates.
+9. Reload the page: the bag persists; no JavaScript errors appear in DevTools.
+10. Resize to mobile and tablet widths; confirm no horizontal overflow and the bag drawer works.
+11. Check `GET /api/catalog/home` returns 200 and `GET /api/docs/openapi` returns the OpenAPI document.
 
 ## 2. Admin
 

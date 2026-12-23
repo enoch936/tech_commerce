@@ -23,6 +23,8 @@ function mapProduct(raw) {
     slug: String(raw.slug || ""),
     name: String(raw.name || ""),
     cat: String(categoryName),
+    brandId: Number(raw.brand?.id || raw.brand_id || 0),
+    brandName: String(raw.brand?.name || ""),
     price: Number(raw.price || 0),
     old: raw.compare_at_price !== null && raw.compare_at_price !== undefined && raw.compare_at_price !== ""
       ? Number(raw.compare_at_price)

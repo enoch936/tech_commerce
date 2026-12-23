@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Brand;
 use App\Models\Cart;
 use App\Models\Order;
 use App\Models\Role;
@@ -92,6 +93,53 @@ class StorefrontApiIntegrationTest extends TestCase
         $this->assertCount(1, $filtered->json('data'));
         $filtered->assertJsonPath('data.0.id', $aero->id);
         $filtered->assertJsonPath('data.0.primary_image_url', 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=900');
+    }
+
+    public function test_storefront_filters_by_brand_and_discounted_price(): void
+    {
+        $brand = Brand::query()->create([
+            'name' => 'Aster',
+            'slug' => 'aster',
+            'is_active' => true,
+        ]);
+        $sale = $this->product([
+            'brand_id' => $brand->id,
+            'name' => 'Aster sale laptop',
+            'slug' => 'aster-sale-laptop',
+            'price' => '500.00',
+            'compare_at_price' => '650.00',
+            'is_active' => true,
+        ]);
+        $this->product([
+            'name' => 'Regular laptop',
+            'slug' => 'regular-laptop',
+            'price' => '500.00',
+            'compare_at_price' => null,
+            'is_active' => true,
+        ]);
+
+        $this->getJson('/api/catalog/products?brand_id='.$brand->id.'&on_sale=1&min_discount=10')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $sale->id)
+            ->assertJsonPath('data.0.brand.name', 'Aster');
+
+        $this->getJson('/api/catalog/products?brand_id='.$brand->id.'&min_discount=25')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_home_page_exposes_advanced_catalog_filter_controls(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('id="toggleFilters"', false)
+            ->assertSee('id="filtersPanel"', false)
+            ->assertSee('id="fBrand"', false)
+            ->assertSee('id="fSale"', false)
+            ->assertSee('id="minDiscount"', false)
+            ->assertSee('id="activeFilters"', false)
+            ->assertDontSee('Switch language');
     }
 
     public function test_guest_cart_cookie_is_http_only_and_merges_on_api_login(): void
