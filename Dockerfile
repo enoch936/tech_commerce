@@ -7,7 +7,7 @@ COPY config ./config
 COPY database ./database
 COPY routes ./routes
 COPY public ./public
-RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --ignore-platform-req=php
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --no-scripts --ignore-platform-req=php
 
 FROM node:20-alpine AS assets
 WORKDIR /app
