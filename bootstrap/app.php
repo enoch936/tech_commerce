@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         then: function (): void {
-            \Illuminate\Support\Facades\Route::get('/up', static fn () => response('OK', 200, ['Content-Type' => 'text/plain']));
+            \Illuminate\Support\Facades\Route::get('/up', \App\Http\Controllers\HealthController::class);
         }
     )
     ->withMiddleware(function (Middleware $middleware): void {
