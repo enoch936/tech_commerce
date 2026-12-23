@@ -1,6 +1,12 @@
 ﻿FROM composer:2 AS vendor
 WORKDIR /app
-COPY composer.json composer.lock ./
+COPY composer.json composer.lock artisan ./
+COPY app ./app
+COPY bootstrap ./bootstrap
+COPY config ./config
+COPY database ./database
+COPY routes ./routes
+COPY public ./public
 RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --ignore-platform-req=php
 
 FROM node:20-alpine AS assets
