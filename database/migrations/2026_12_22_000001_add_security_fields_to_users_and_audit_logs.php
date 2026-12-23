@@ -25,7 +25,13 @@ return new class extends Migration
                 $table->string('prev_hash', 64)->nullable()->after('url');
             }
             if (! Schema::hasColumn('audit_logs', 'entry_hash')) {
-                $table->string('entry_hash', 64)->nullable()->index()->after('prev_hash');
+                $table->string('entry_hash', 64)->nullable()->after('prev_hash');
+            }
+        });
+
+        Schema::table('audit_logs', function (Blueprint $table): void {
+            if (Schema::hasColumn('audit_logs', 'entry_hash')) {
+                $table->index('entry_hash', 'audit_logs_entry_hash_index');
             }
         });
 

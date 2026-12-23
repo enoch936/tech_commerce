@@ -14,6 +14,7 @@ use App\Models\ProductVariant;
 use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Support\CatalogCache;
+use App\Support\DatabaseCompat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -71,7 +72,7 @@ class CatalogRepository
             if ($term === '') {
                 return $q;
             }
-            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) && ! DatabaseCompat::isTiDB()) {
                 return $q->whereRaw(
                     'MATCH(name, short_description, description) AGAINST (? IN NATURAL LANGUAGE MODE)',
                     [$term],

@@ -25,7 +25,12 @@ RUN apt-get update \
     && a2enmod rewrite headers expires \
     && rm -rf /var/lib/apt/lists/*
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+RUN sed -ri -e 's!/var/www/html$!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/000-default.conf \
+    && sed -ri -e 's!<Directory /var/www/html/>!<Directory ${APACHE_DOCUMENT_ROOT}>!g' -e 's!AllowOverride None!AllowOverride All!g' /etc/apache2/apache2.conf \
+    && echo 'DirectoryIndex index.php' > /etc/apache2/conf-available/directory-index.conf \
+    && a2enconf directory-index
+COPY docker/apache/laravel.conf /etc/apache2/conf-available/laravel.conf
+RUN a2enconf laravel
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 WORKDIR /var/www/html
 COPY . .
