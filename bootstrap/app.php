@@ -16,7 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
-        health: '/up'
+        then: function (): void {
+            \Illuminate\Support\Facades\Route::get('/up', static fn () => response('OK', 200, ['Content-Type' => 'text/plain']));
+        }
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
