@@ -35,4 +35,4 @@ RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framewor
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 EXPOSE 10000
-CMD ["sh", "-c", "sed -ri \"s/Listen 80/Listen ${PORT:-10000}/\" /etc/apache2/ports.conf /etc/apache2/sites-available/*.conf && php artisan optimize && php artisan migrate --force || true && apache2-foreground"]
+CMD ["sh", "-c", "sed -ri \"s/Listen 80/Listen ${PORT:-10000}/\" /etc/apache2/ports.conf /etc/apache2/sites-available/*.conf && php artisan optimize && php artisan storage:link || true && php artisan migrate --force || true && apache2-foreground"]

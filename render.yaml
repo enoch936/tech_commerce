@@ -23,7 +23,7 @@
       - key: LOG_CHANNEL
         value: stderr
       - key: LOG_LEVEL
-        value: info
+        value: warning
       - key: DB_CONNECTION
         value: mysql
       - key: DB_HOST
