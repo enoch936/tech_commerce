@@ -36,6 +36,7 @@ $etConfig = [
 <script src="/assets/js/bar.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
 <script src="/assets/js/events.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
 <script src="/assets/js/app.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
+<script src="/assets/js/mobile-menu.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
 <script type="module" src="/assets/js/hero-scene.js" nonce="{{ $cspNonce ?? '' }}"></script>
 </body>
 </html>
