@@ -6,7 +6,7 @@ use RuntimeException;
 
 final class PhpVersionGuard
 {
-    public const MINIMUM_VERSION = '8.3.0';
+    public const MINIMUM_VERSION = '8.4.27';
 
     public static function isSupported(string $version): bool
     {

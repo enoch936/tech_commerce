@@ -1,5 +1,8 @@
 /* ============ CHECKOUT (SERVER QUOTED & VERIFIED) ============ */
 let availableGateways = [];
+let checkoutQuoteStatus = "idle";
+let checkoutQuoteRequest = 0;
+let checkoutQuoteTimer = null;
 
 function defaultPaymentOptions() {
   const opts = [];
@@ -41,20 +44,38 @@ function renderGatewayList() {
   if (!opts.some(o => o.key === method && o.configured) && firstConfigured) {
     method = firstConfigured.key;
   }
-  payEl.innerHTML = opts.map(m => `
+  if (!firstConfigured) method = null;
+  payEl.innerHTML = opts.length ? opts.map(m => `
     <button class="po ${method === m.key ? "on" : ""}" type="button" role="radio" aria-checked="${method === m.key}" data-m="${esc(m.key)}" ${m.configured ? "" : 'aria-disabled="true" style="opacity:.6"'}>
       <span class="mk ${esc(m.badge)}">${esc(m.glyph)}</span>
       <span><b>${esc(m.label)}${m.configured ? "" : " · Not configured"}</b><small>${esc(m.desc)}</small></span>
       <span class="rd"></span>
-    </button>`).join("");
+    </button>`).join("") : `<p class="demo" role="status">No payment method is available right now. Please try again later.</p>`;
   const notice = $("cardNotice");
   if (notice) notice.style.display = method === "card" || method === "chapa" ? "block" : "none";
+  updateCheckoutSubmitState();
+}
+
+function updateCheckoutSubmitState() {
+  const payBtn = $("payOk");
+  const retryBtn = $("retryQuote");
+  if (retryBtn) retryBtn.style.display = checkoutQuoteStatus === "error" ? "inline-flex" : "none";
+  if (!payBtn) return;
+  const paymentReady = paymentOptions().some(option => option.configured);
+  const quoteReady = checkoutQuoteStatus === "ready" && serverQuote !== null;
+  payBtn.disabled = busy || !paymentReady || !quoteReady;
+  payBtn.setAttribute("aria-disabled", String(payBtn.disabled));
+  if (!paymentReady) payBtn.textContent = "Payment unavailable";
+  else if (checkoutQuoteStatus === "error") payBtn.textContent = "Delivery total unavailable";
+  else if (!quoteReady) payBtn.textContent = "Calculating total…";
+  else payBtn.textContent = `Place order · ${money(serverQuote.total, serverQuote.currency || ET_CONFIG.currency)}`;
 }
 
 function renderCheckoutSummary() {
   const sum = $("coSum");
   if (!sum) return;
-  const q = serverQuote || cart;
+  const quoteReady = checkoutQuoteStatus === "ready" && serverQuote !== null;
+  const q = quoteReady ? serverQuote : cart;
   const curCode = q.currency || cart.currency || ET_CONFIG.currency;
   const lines = Array.isArray(q.lines) && q.lines.length ? q.lines : cart.items;
   const itemCount = Number(q.item_count ?? cart.item_count ?? 0);
@@ -72,31 +93,52 @@ function renderCheckoutSummary() {
     <hr>
     <div class="tl"><span>Subtotal</span><span>${esc(money(q.subtotal, curCode))}</span></div>
     ${Number(q.discount || 0) > 0 ? `<div class="tl"><span>Discount</span><span>−${esc(money(q.discount, curCode))}</span></div>` : ""}
-    <div class="tl"><span>Delivery</span><span>${Number(q.shipping || 0) > 0 ? esc(money(q.shipping, curCode)) : "Calculated by server"}</span></div>
+    <div class="tl"><span>Delivery</span><span>${quoteReady ? (Number(q.shipping || 0) > 0 ? esc(money(q.shipping, curCode)) : "Free") : checkoutQuoteStatus === "error" ? "Unavailable" : "Calculating…"}</span></div>
     ${Number(q.tax || 0) > 0 ? `<div class="tl"><span>Tax</span><span>${esc(money(q.tax, curCode))}</span></div>` : ""}
-    <div class="tl g"><span>Total</span><span id="coTotal">${esc(money(q.total, curCode))}</span></div>`;
+    <div class="tl g"><span>Total</span><span id="coTotal">${quoteReady ? esc(money(q.total, curCode)) : "—"}</span></div>`;
 
-  const payBtn = $("payOk");
-  if (payBtn) {
-    payBtn.textContent = `Place order · ${money(q.total, curCode)}`;
-  }
+  updateCheckoutSubmitState();
 }
 
-async function refreshCheckoutQuote(couponCode = "") {
+function invalidateCheckoutQuote() {
+  checkoutQuoteRequest++;
+  checkoutQuoteStatus = "loading";
+  serverQuote = null;
+  renderCheckoutSummary();
+}
+
+async function refreshCheckoutQuote(couponCode = undefined) {
+  const requestId = ++checkoutQuoteRequest;
+  checkoutQuoteStatus = "loading";
+  serverQuote = null;
+  renderCheckoutSummary();
+  const city = $("cCity") ? $("cCity").value.trim() : "";
+  const coupon = couponCode === undefined
+    ? ($("cCoupon") ? $("cCoupon").value.trim() : "")
+    : String(couponCode || "").trim();
+
   try {
-    serverQuote = await API.quoteCheckout({
-      coupon_code: couponCode || undefined,
+    const quote = await API.quoteCheckout({
+      city: city || undefined,
+      coupon_code: coupon || undefined,
     });
+    if (requestId !== checkoutQuoteRequest) return;
+    serverQuote = quote;
+    checkoutQuoteStatus = "ready";
     renderCheckoutSummary();
     const errBox = $("coCouponMsg");
     if (errBox) {
-      errBox.textContent = couponCode ? "Coupon applied." : "";
+      errBox.textContent = coupon ? "Coupon applied." : "";
       errBox.style.color = "var(--ok)";
     }
   } catch (err) {
+    if (requestId !== checkoutQuoteRequest) return;
+    serverQuote = null;
+    checkoutQuoteStatus = "error";
+    renderCheckoutSummary();
     const errBox = $("coCouponMsg");
     if (errBox) {
-      errBox.textContent = err.message || "Could not refresh quote.";
+      errBox.textContent = err.message || "Could not calculate delivery and total. Please retry.";
       errBox.style.color = "#b91c1c";
     }
   }
@@ -108,6 +150,8 @@ async function openCheckout() {
 
   checkoutKey = uuid();
   serverQuote = null;
+  checkoutQuoteStatus = "loading";
+  checkoutQuoteRequest++;
   const userName = ET_CONFIG.user ? ET_CONFIG.user.name || "" : "";
   const userEmail = ET_CONFIG.user ? ET_CONFIG.user.email || "" : "";
 
@@ -131,13 +175,14 @@ async function openCheckout() {
       </div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
         <button class="btn line" type="button" id="applyCoupon">Apply coupon</button>
+        <button class="btn line" type="button" id="retryQuote" style="display:none">Retry total</button>
         <span id="coCouponMsg" role="status" aria-live="polite" style="font-size:12px"></span>
       </div>
       <div class="lbl" style="margin:14px 0 4px">Pay with</div>
       <div class="pay" id="pay" role="radiogroup" aria-label="Payment method"></div>
       <p class="demo" id="cardNotice" style="display:none">You will be redirected to the payment provider's secure hosted page. Your order stays pending until the server verifies payment.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
-        <button class="btn primary" type="submit" id="payOk" style="flex:1;justify-content:center">Place order · ${esc(money(cart.total, cart.currency))}</button>
+        <button class="btn primary" type="submit" id="payOk" aria-disabled="true" disabled style="flex:1;justify-content:center">Calculating total…</button>
         ${ET_CONFIG.sandboxUi ? `<button class="btn line" type="button" id="payNo">Test a failed payment</button>` : ""}
       </div>
     </form>
@@ -177,6 +222,11 @@ function firstValidationError(err) {
 async function runPayment(simulateFailure = false) {
   if (busy) return;
   showCoError("");
+
+  if (checkoutQuoteStatus !== "ready" || !serverQuote) {
+    showCoError("Please wait for the delivery cost and total to finish calculating.");
+    return;
+  }
 
   const selectedMethod = paymentOptions().find(option => option.key === method);
   if (!selectedMethod || !selectedMethod.configured) {
@@ -302,6 +352,7 @@ async function runPayment(simulateFailure = false) {
     });
   } finally {
     busy = false;
+    updateCheckoutSubmitState();
   }
 }
 

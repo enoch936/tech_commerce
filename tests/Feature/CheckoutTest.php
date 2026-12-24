@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\DeliveryZone;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -221,5 +222,53 @@ class CheckoutTest extends TestCase
         $this->assertSame('1000.00', (string) $this->value($order, ['grand_total', 'total']));
         $this->assertSame(2, (int) $order->items()->firstOrFail()->quantity);
         $this->assertInstanceOf(Inventory::class, $inventory->fresh());
+    }
+
+    public function test_checkout_quote_uses_delivery_zone_for_entered_city(): void
+    {
+        $product = $this->product(['price' => '500.00']);
+        $variant = $this->variant($product, ['price' => '500.00']);
+        $this->inventory($product, $variant, 5);
+
+        $user = $this->customer();
+        $cart = $this->cart($user);
+        $this->cartItem($cart, $product, $variant, 1);
+
+        DeliveryZone::query()->create([
+            'name' => 'Test Regional Zone',
+            'city' => 'Adama',
+            'fee' => 450,
+            'free_shipping_threshold' => 20000,
+            'estimated_days' => '2-4 business days',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        Sanctum::actingAs($user, ['*']);
+
+        $this->postJson('/api/checkout/quote', ['city' => 'Adama'])
+            ->assertOk()
+            ->assertJsonPath('shipping', 450);
+    }
+
+    public function test_expired_pending_order_releases_stock_and_keeps_cart(): void
+    {
+        $user = $this->customer();
+        $product = $this->product(['price' => '500.00']);
+        $variant = $this->variant($product, ['price' => '500.00']);
+        $inventory = $this->inventory($product, $variant, 4, ['reserved' => 1]);
+        $cart = $this->cart($user);
+        $this->cartItem($cart, $product, $variant, 1);
+        $order = $this->order($user, [
+            'cart_id' => $cart->id,
+            'placed_at' => now()->subMinutes(61),
+        ]);
+        $this->orderItem($order, $product, $variant, 1);
+
+        app(\App\Jobs\ReleaseExpiredCarts::class)->handle(app(\App\Services\OrderService::class));
+
+        $this->assertSame('cancelled', (string) $order->fresh()->status);
+        $this->assertSame(0, (int) $inventory->fresh()->reserved);
+        $this->assertSame(1, CartItem::query()->where('cart_id', $cart->id)->count());
     }
 }

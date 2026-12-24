@@ -150,6 +150,10 @@ document.addEventListener("click", e => {
     refreshCheckoutQuote(code);
     return;
   }
+  if (t.closest("#retryQuote")) {
+    refreshCheckoutQuote();
+    return;
+  }
   const m = t.closest("[data-m]");
   if (m) {
     method = m.dataset.m;
@@ -193,6 +197,13 @@ document.addEventListener("submit", e => {
     e.preventDefault();
     runPayment(false);
   }
+});
+
+document.addEventListener("input", e => {
+  if (!e.target || e.target.id !== "cCity") return;
+  invalidateCheckoutQuote();
+  clearTimeout(checkoutQuoteTimer);
+  checkoutQuoteTimer = setTimeout(() => refreshCheckoutQuote(), 300);
 });
 
 document.addEventListener("keydown", e => {

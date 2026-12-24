@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\InventoryMovement;
+use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentTransaction;
@@ -80,8 +81,11 @@ class PaymentTest extends TestCase
             'reserved' => 1,
             'reserved_quantity' => 1,
         ]);
+        $cart = $this->cart($user);
+        $this->cartItem($cart, $product, $variant, 1);
 
         $order = $this->order($user, [
+            'cart_id' => $cart->id,
             'status' => 'pending',
             'payment_status' => 'unpaid',
             'grand_total' => '500.00',
@@ -107,6 +111,7 @@ class PaymentTest extends TestCase
         $this->assertSame(0, $reserved);
         $this->assertSame(5, (int) $inventory->quantity + $reserved);
         $this->assertTrue(InventoryMovement::where('inventory_id', $inventory->id)->exists());
+        $this->assertSame(1, CartItem::query()->where('cart_id', $cart->id)->count());
     }
 
     public function test_successful_confirmation_pays_order_once(): void
@@ -118,8 +123,11 @@ class PaymentTest extends TestCase
             'reserved' => 1,
             'reserved_quantity' => 1,
         ]);
+        $cart = $this->cart($user);
+        $this->cartItem($cart, $product, $variant, 1);
 
         $order = $this->order($user, [
+            'cart_id' => $cart->id,
             'status' => 'pending',
             'grand_total' => '500.00',
             'total' => '500.00',
@@ -146,6 +154,7 @@ class PaymentTest extends TestCase
         $statuses = [(string) $order->status, (string) $order->payment_status];
         $this->assertTrue(in_array('paid', $statuses, true) || in_array('captured', $statuses, true));
         $this->assertSame(4, (int) $inventory->quantity);
+        $this->assertSame(0, CartItem::query()->where('cart_id', $cart->id)->count());
         $this->assertInstanceOf(Order::class, $order);
     }
 }
