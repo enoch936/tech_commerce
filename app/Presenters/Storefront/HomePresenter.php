@@ -22,6 +22,12 @@ class HomePresenter
             'data' => $data,
             'currency' => $currency,
             'sandboxUi' => $sandboxUi,
+            'storeSettings' => [
+                'email' => $this->catalog->setting('store.email', ''),
+                'phone' => $this->catalog->setting('store.phone', ''),
+                'address' => $this->catalog->setting('store.address', ''),
+                'announcement' => $this->catalog->setting('store.announcement', ''),
+            ],
             'hero' => $data['content']['hero'],
             'fleet' => $data['content']['fleet'],
             'fleetItems' => $data['fleet'],

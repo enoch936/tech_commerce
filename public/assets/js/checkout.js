@@ -2,12 +2,7 @@
 let availableGateways = [];
 
 function defaultPaymentOptions() {
-  const opts = [
-    { key: "chapa", label: "Chapa", desc: "Telebirr, CBE Birr & cards (hosted)", badge: "tb", glyph: "Ch", configured: false },
-    { key: "telebirr", label: "Telebirr (Direct)", desc: "Ethio Telecom merchant checkout", badge: "tb", glyph: "T", configured: false },
-    { key: "cbebirr", label: "CBE Birr (Direct)", desc: "Commercial Bank merchant checkout", badge: "cb", glyph: "C", configured: false },
-    { key: "card", label: "Card payment", desc: "Secure hosted checkout page", badge: "mc", glyph: "", configured: false },
-  ];
+  const opts = [];
   if (ET_CONFIG.sandboxUi) {
     opts.unshift({ key: "sandbox", label: "Sandbox test", desc: "Local test payment only", badge: "tb", glyph: "S", configured: true });
   }
@@ -23,7 +18,9 @@ function paymentOptions() {
     cbebirr: { desc: "Commercial Bank merchant checkout", badge: "cb", glyph: "C" },
     card: { desc: "Secure hosted checkout page", badge: "mc", glyph: "" },
   };
-  return availableGateways.map(g => {
+  return availableGateways
+    .filter(g => g.configured && !["telebirr", "cbebirr"].includes(g.key))
+    .map(g => {
     const m = meta[g.key] || { desc: "Hosted payment provider", badge: "tb", glyph: "P" };
     return {
       key: g.key,
