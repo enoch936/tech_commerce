@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Repositories\CartRepository;
 use App\Repositories\CatalogRepository;
+use App\Repositories\DeliveryZoneRepository;
 use App\Repositories\OrderRepository;
 use App\Services\CartService;
 use App\Services\CatalogService;
@@ -25,6 +26,7 @@ class CheckoutTotalsTest extends TestCase
     {
         $catalogRepo = Mockery::mock(CatalogRepository::class);
         $catalogService = Mockery::mock(CatalogService::class);
+        $deliveryZoneRepo = Mockery::mock(DeliveryZoneRepository::class);
         $cartService = Mockery::mock(CartService::class);
         $cartRepo = Mockery::mock(CartRepository::class);
         $orderRepo = Mockery::mock(OrderRepository::class);
@@ -40,11 +42,13 @@ class CheckoutTotalsTest extends TestCase
         $catalogService->shouldReceive('floatSetting')->with('store.free_shipping_threshold')->andReturn(1000.0);
         $catalogService->shouldReceive('floatSetting')->with('store.tax_rate')->andReturn(15.0);
         $catalogService->shouldReceive('currency')->andReturn('ETB');
+        $deliveryZoneRepo->shouldReceive('forCity')->with('')->andReturnNull();
 
         $service = new CheckoutService(
             $cartService,
             $catalogRepo,
             $catalogService,
+            $deliveryZoneRepo,
             $cartRepo,
             $orderRepo,
             $inventoryService,
@@ -65,6 +69,7 @@ class CheckoutTotalsTest extends TestCase
     {
         $catalogRepo = Mockery::mock(CatalogRepository::class);
         $catalogService = Mockery::mock(CatalogService::class);
+        $deliveryZoneRepo = Mockery::mock(DeliveryZoneRepository::class);
         $cartService = Mockery::mock(CartService::class);
         $cartRepo = Mockery::mock(CartRepository::class);
         $orderRepo = Mockery::mock(OrderRepository::class);
@@ -80,11 +85,13 @@ class CheckoutTotalsTest extends TestCase
         $catalogService->shouldReceive('floatSetting')->with('store.free_shipping_threshold')->andReturn(1000.0);
         $catalogService->shouldReceive('floatSetting')->with('store.tax_rate')->andReturn(15.0);
         $catalogService->shouldReceive('currency')->andReturn('ETB');
+        $deliveryZoneRepo->shouldReceive('forCity')->with('')->andReturnNull();
 
         $service = new CheckoutService(
             $cartService,
             $catalogRepo,
             $catalogService,
+            $deliveryZoneRepo,
             $cartRepo,
             $orderRepo,
             $inventoryService,

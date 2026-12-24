@@ -153,6 +153,7 @@ class CheckoutTest extends TestCase
         $this->postJson('/api/checkout/order', $payload, $this->idempotencyHeaders($key));
 
         $this->assertSame(1, Order::count());
+        $this->assertSame(1, CartItem::where('cart_id', $cart->id)->count());
     }
 
     public function test_admin_availability_change_during_active_cart_prevents_checkout(): void

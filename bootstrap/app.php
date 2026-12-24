@@ -11,6 +11,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Console\Scheduling\Schedule;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Support\Facades\Route::get('/up', \App\Http\Controllers\HealthController::class);
         }
     )
+    ->withSchedule(function (Schedule $schedule): void {
+        $schedule->job(new \App\Jobs\ReleaseExpiredCarts)->everyTenMinutes();
+    })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
         $middleware->statefulApi();

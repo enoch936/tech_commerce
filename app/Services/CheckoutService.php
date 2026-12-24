@@ -7,6 +7,7 @@ use App\Events\OrderPlaced;
 use App\Exceptions\CheckoutException;
 use App\Repositories\CartRepository;
 use App\Repositories\CatalogRepository;
+use App\Repositories\DeliveryZoneRepository;
 use App\Repositories\OrderRepository;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,7 @@ class CheckoutService
         private readonly CartService $cart,
         private readonly CatalogRepository $catalog,
         private readonly CatalogService $catalogService,
+        private readonly DeliveryZoneRepository $deliveryZones,
         private readonly CartRepository $carts,
         private readonly OrderRepository $orders,
         private readonly InventoryService $inventory,
@@ -102,10 +104,6 @@ class CheckoutService
                 'note' => 'Order placed.',
             ]);
 
-            if ($cart) {
-                $this->carts->clearItems((int) data_get($cart, 'id', 0));
-            }
-
             event(new OrderPlaced($order));
 
             return $this->orderService->present($order);
@@ -127,8 +125,13 @@ class CheckoutService
     {
         $subtotal = round((float) array_sum(array_column($lines, 'line_total')), 2);
         $discount = $this->discount($subtotal, data_get($data, 'coupon_code'));
-        $shipping = $this->storeFloatSetting('store.shipping_fee');
-        $freeShipping = $this->storeFloatSetting('store.free_shipping_threshold');
+        $zone = $this->deliveryZones->forCity((string) data_get($data, 'city', ''));
+        $shipping = $zone
+            ? (float) data_get($zone, 'fee', 0)
+            : $this->storeFloatSetting('store.shipping_fee');
+        $freeShipping = $zone && data_get($zone, 'free_shipping_threshold') !== null
+            ? (float) data_get($zone, 'free_shipping_threshold')
+            : $this->storeFloatSetting('store.free_shipping_threshold');
 
         if ($freeShipping > 0 && $subtotal >= $freeShipping) {
             $shipping = 0.0;

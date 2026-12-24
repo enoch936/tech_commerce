@@ -181,6 +181,12 @@ async function runPayment(simulateFailure = false) {
   if (busy) return;
   showCoError("");
 
+  const selectedMethod = paymentOptions().find(option => option.key === method);
+  if (!selectedMethod || !selectedMethod.configured) {
+    showCoError("No payment method is currently available. Please try again later.");
+    return;
+  }
+
   const name = $("cName2") ? $("cName2").value.trim() : "";
   const email = $("cMail") ? $("cMail").value.trim() : "";
   const phone = $("cTel") ? $("cTel").value.trim() : "";
