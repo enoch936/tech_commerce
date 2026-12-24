@@ -16,6 +16,50 @@ class UpdateProductRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $options = $this->input('options');
+        if (is_array($options)) {
+            $options = array_values(array_filter(array_map(function ($option) {
+                if (! is_array($option)) {
+                    return null;
+                }
+                $name = trim((string) ($option['name'] ?? ''));
+                $values = [];
+                foreach ((array) ($option['values'] ?? []) as $valueRow) {
+                    if (! is_array($valueRow)) {
+                        continue;
+                    }
+                    $value = trim((string) ($valueRow['value'] ?? ''));
+                    $hex = trim((string) ($valueRow['hex'] ?? ''));
+                    if ($value === '') {
+                        continue;
+                    }
+                    $values[] = ['value' => $value, 'hex' => $hex !== '' ? $hex : null];
+                }
+                if ($name === '' && $values === []) {
+                    return null;
+                }
+
+                return [
+                    'name' => $name,
+                    'type' => in_array(($option['type'] ?? 'text'), ['text', 'colour'], true) ? $option['type'] : 'text',
+                    'values' => $values,
+                ];
+            }, $options)));
+
+            $this->merge(['options' => $options === [] ? null : $options]);
+        }
+
+        $variants = $this->input('variants');
+        if (is_array($variants)) {
+            $variants = array_values(array_filter($variants, static function ($row): bool {
+                return is_array($row) && trim((string) ($row['name'] ?? '')) !== '';
+            }));
+            $this->merge(['variants' => $variants === [] ? null : $variants]);
+        }
+    }
+
     public function rules(): array
     {
         $productParam = $this->route('product');
