@@ -66,7 +66,17 @@ class User extends Authenticatable
 
     public function hasTwoFactorEnabled(): bool
     {
-        return $this->two_factor_confirmed_at !== null && is_string($this->two_factor_secret) && $this->two_factor_secret !== '';
+        if ($this->two_factor_confirmed_at === null) {
+            return false;
+        }
+
+        try {
+            $secret = $this->two_factor_secret;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return false;
+        }
+
+        return is_string($secret) && $secret !== '';
     }
 
     public function roles(): BelongsToMany
