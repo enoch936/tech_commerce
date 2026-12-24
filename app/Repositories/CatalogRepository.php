@@ -25,7 +25,11 @@ class CatalogRepository
     /** @return LengthAwarePaginator<int, Product> */
     public function products(array $filters = [], int $perPage = 12): LengthAwarePaginator
     {
-        $query = Product::query()->where('is_active', 1);
+        $query = Product::query()
+            ->withCount('verifiedReviews')
+            ->withAvg('verifiedReviews', 'rating')
+            ->with(['attributes' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')])
+            ->where('is_active', 1);
 
         $query->when($filters['featured'] ?? null, fn (Builder $q): Builder => $q->where('is_featured', 1));
         $query->when($filters['category_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('category_id', (int) $id));
@@ -54,7 +58,17 @@ class CatalogRepository
             return $q->where('price', '<=', max(0.0, (float) $filters['max_price']));
         });
         $query->when(isset($filters['min_rating']) && is_numeric($filters['min_rating']), function (Builder $q) use ($filters): Builder {
-            return $q->where('rating_average', '>=', max(0.0, min(5.0, (float) $filters['min_rating'])));
+            $minimumRating = max(0.0, min(5.0, (float) $filters['min_rating']));
+
+            return $q->whereIn('products.id', function ($sub) use ($minimumRating): void {
+                $sub->from('reviews')
+                    ->select('reviews.product_id')
+                    ->where('reviews.is_approved', 1)
+                    ->where('reviews.is_verified_purchase', 1)
+                    ->whereNull('reviews.deleted_at')
+                    ->groupBy('reviews.product_id')
+                    ->havingRaw('AVG(reviews.rating) >= CAST(? AS REAL)', [$minimumRating]);
+            });
         });
         $query->when(isset($filters['min_discount']) && is_numeric($filters['min_discount']), function (Builder $q) use ($filters): Builder {
             $minimumDiscount = max(0.0, min(100.0, (float) $filters['min_discount']));
@@ -90,8 +104,8 @@ class CatalogRepository
             'price_asc' => $query->orderBy('price')->orderBy('id'),
             'price_desc' => $query->orderByDesc('price')->orderBy('id'),
             'name' => $query->orderBy('name')->orderBy('id'),
-            'rating' => $query->orderByDesc('rating_average')->orderByDesc('rating_count')->orderBy('id'),
-            'popular' => $query->orderByDesc('rating_count')->orderBy('id'),
+            'rating' => $query->orderByDesc('verified_reviews_avg')->orderByDesc('verified_reviews_count')->orderBy('id'),
+            'popular' => $query->orderByDesc('verified_reviews_count')->orderBy('id'),
             'newest' => $query->latest()->orderBy('id'),
             default => $query->orderByDesc('is_featured')->orderBy('id'),
         };
@@ -103,7 +117,9 @@ class CatalogRepository
     public function featuredProducts(int $limit = 8): Collection
     {
         return CatalogCache::remember("featured:{$limit}", static fn (): Collection => Product::query()
-            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'reviews' => fn ($q) => $q->where('is_approved', 1)->orderByDesc('id')->limit(10)])
+            ->withCount('verifiedReviews')
+            ->withAvg('verifiedReviews', 'rating')
+            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'attributes', 'verifiedReviews' => fn ($q) => $q->orderByDesc('id')->limit(10)])
             ->where('is_active', 1)
             ->where('is_featured', 1)
             ->orderByDesc('published_at')
@@ -113,13 +129,20 @@ class CatalogRepository
 
     public function findProduct(int $id): ?Product
     {
-        return Product::query()->where('id', $id)->first();
+        return Product::query()
+            ->withCount('verifiedReviews')
+            ->withAvg('verifiedReviews', 'rating')
+            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'attributes'])
+            ->where('id', $id)
+            ->first();
     }
 
     public function findProductBySlug(string $slug): ?Product
     {
         return Product::query()
-            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'reviews' => fn ($q) => $q->where('is_approved', 1)->orderByDesc('id')->limit(10)])
+            ->withCount('verifiedReviews')
+            ->withAvg('verifiedReviews', 'rating')
+            ->with(['category', 'brand', 'images' => fn ($q) => $q->orderBy('sort_order'), 'options.values', 'variants.optionValues', 'attributes', 'verifiedReviews' => fn ($q) => $q->orderByDesc('id')->limit(10)])
             ->where('slug', $slug)
             ->first();
     }
@@ -151,7 +174,7 @@ class CatalogRepository
 
     public function reviews(int $productId): Collection
     {
-        return Review::query()->where('product_id', $productId)->where('is_approved', 1)->orderByDesc('id')->limit(10)->get();
+        return Review::query()->where('product_id', $productId)->where('is_approved', 1)->where('is_verified_purchase', 1)->orderByDesc('id')->limit(10)->get();
     }
 
     /** @return Collection<int, Category> */

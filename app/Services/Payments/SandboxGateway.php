@@ -15,17 +15,17 @@ final class SandboxGateway extends AbstractPaymentGateway
 
     public function label(): string
     {
-        return 'Sandbox Test';
+        return 'Sandbox test payment';
     }
 
     public function isConfigured(): bool
     {
-        return ! app()->isProduction() && (bool) config('services.payments.sandbox_ui', false);
+        return app(PaymentGatewayManager::class)->sandboxEnabled();
     }
 
     public function charge(array $payload): array
     {
-        $this->requireConfigured('Sandbox payments are disabled in production.');
+        $this->requireConfigured('Sandbox payments are not enabled for this store.');
 
         $failed = (bool) data_get($payload, 'simulate_failure', false);
         $reference = (string) (data_get($payload, 'reference') ?: $this->reference('SANDBOX'));
@@ -44,7 +44,7 @@ final class SandboxGateway extends AbstractPaymentGateway
 
     public function verify(string $reference): array
     {
-        $this->requireConfigured('Sandbox payments are disabled in production.');
+        $this->requireConfigured('Sandbox payments are not enabled for this store.');
 
         if (trim($reference) === '') {
             throw new PaymentGatewayException('Payment reference is required.');
@@ -55,14 +55,14 @@ final class SandboxGateway extends AbstractPaymentGateway
             'status' => PaymentStatus::Captured->value,
             'reference' => $reference,
             'gateway' => $this->key(),
-            'message' => 'Sandbox verification is only available outside production.',
+            'message' => 'Sandbox payment verified.',
         ];
     }
 
     public function verifyWebhook(Request $request): array
     {
-        if (app()->isProduction()) {
-            throw new PaymentGatewayException('Sandbox webhooks are disabled in production.');
+        if (! $this->isConfigured()) {
+            throw new PaymentGatewayException('Sandbox webhooks are disabled for this store.');
         }
 
         return $this->webhookData($this->signedPayload($request, $this->key()));
@@ -70,7 +70,7 @@ final class SandboxGateway extends AbstractPaymentGateway
 
     public function refund(string $reference, float $amount, string $reason = ''): array
     {
-        $this->requireConfigured('Sandbox refunds are disabled in production.');
+        $this->requireConfigured('Sandbox refunds are not enabled for this store.');
 
         return [
             'success' => true,

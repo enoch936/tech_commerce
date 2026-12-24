@@ -7,6 +7,7 @@
 @include('home.partials.hero')
 @include('home.partials.fleet')
 @include('home.partials.story')
+@include('home.partials.cats')
 @include('home.partials.shop')
 @include('home.partials.services')
 @include('home.partials.cta')

@@ -45,6 +45,9 @@ use App\Services\AdminLiveStateService;
 use App\Services\AdminNotificationService;
 use App\Support\CatalogCache;
 use App\Support\PhpVersionGuard;
+use App\Models\Wishlist;
+use App\Models\WishlistItem;
+use Illuminate\Support\Facades\Schema;
 use App\Support\ProductionConfigGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -125,6 +128,35 @@ class AppServiceProvider extends ServiceProvider
             if ($user instanceof User) {
                 $view->with('adminLiveInitial', app(AdminLiveStateService::class)->snapshot($user));
             }
+        });
+
+        View::composer(['layouts.storefront', 'layouts.storefront-page', 'layouts.storefront-product'], function (ViewInstance $view): void {
+            $announcement = '';
+            $wishlistIds = [];
+
+            try {
+                if (Schema::hasTable('store_settings')) {
+                    $announcement = trim((string) (StoreSetting::query()->where('key', 'store.announcement')->value('value') ?? ''));
+                }
+
+                $user = auth()->user();
+                if ($user instanceof User && Schema::hasTable('wishlists') && Schema::hasTable('wishlist_items')) {
+                    $wishlist = Wishlist::query()->where('user_id', $user->id)->first();
+                    if ($wishlist) {
+                        $wishlistIds = WishlistItem::query()
+                            ->where('wishlist_id', $wishlist->id)
+                            ->pluck('product_id')
+                            ->map(static fn ($id): int => (int) $id)
+                            ->all();
+                    }
+                }
+            } catch (\Throwable) {
+                $announcement = '';
+                $wishlistIds = [];
+            }
+
+            $view->with('layoutAnnouncement', $announcement);
+            $view->with('layoutWishlistIds', $wishlistIds);
         });
 
         $this->configureRateLimiters();

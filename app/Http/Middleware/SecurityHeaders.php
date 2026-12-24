@@ -54,9 +54,9 @@ class SecurityHeaders
             return implode('; ', [
                 "default-src 'self'",
                 "script-src 'self' 'nonce-{$nonce}'{$viteSources}",
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{$viteSources}",
-                "font-src 'self' https://fonts.gstatic.com data:{$viteSources}",
-                "img-src 'self' https: data: blob:",
+                "style-src 'self' 'unsafe-inline'{$viteSources}",
+                "font-src 'self' data:{$viteSources}",
+                "img-src 'self' data: blob:",
                 "connect-src 'self'{$viteWebSocketSources}",
                 "frame-ancestors 'none'",
                 "object-src 'none'",
@@ -67,10 +67,10 @@ class SecurityHeaders
 
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' https://cdn.jsdelivr.net",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            "font-src 'self' https://fonts.gstatic.com data:",
-            "img-src 'self' https://images.unsplash.com https: data:",
+            "script-src 'self' 'nonce-{$nonce}'",
+            "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
+            "img-src 'self' data: blob:",
             "connect-src 'self'",
             "frame-ancestors 'none'",
             "object-src 'none'",

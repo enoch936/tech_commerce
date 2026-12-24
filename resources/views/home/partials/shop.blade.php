@@ -87,16 +87,21 @@
         <div class="grid" id="grid">
       @forelse($products as $p)
       @php
-        $imgUrl = $p['image_url'] ?? ("https://images.unsplash.com/".($p['img'] ?? 'photo-1496181133206-80ce9b88a853')."?auto=format&fit=crop&w=900&q=80");
+        $imgUrl = $p['image_url'] ?? '/assets/img/product-placeholder.svg';
         $formattedPrice = ($currency ?? 'ETB').' '.rtrim(rtrim(number_format((float) $p['price'], 2, '.', ''), '0'), '.');
         $formattedOld = !empty($p['old']) ? ($currency ?? 'ETB').' '.rtrim(rtrim(number_format((float) $p['old'], 2, '.', ''), '0'), '.') : '';
+        $cardHref = !empty($p['slug']) ? route('products.show', $p['slug']) : '#shop';
+        $verifiedRating = (float) ($p['rating'] ?? 0);
+        $verifiedCount = (int) ($p['reviews'] ?? 0);
       @endphp
-      <article class="card" data-id="{{ $p['id'] }}" data-slug="{{ $p['slug'] ?? '' }}" tabindex="0" aria-label="{{ $p['name'] }}">
-        <div class="ph"><img src="{{ $imgUrl }}" alt="{{ $p['name'] }}" loading="lazy">@if(!empty($p['badge']))<span class="badge">{{ $p['badge'] }}</span>@endif
-          <button class="fav" type="button" aria-label="Save {{ $p['name'] }}" data-fav>♡</button></div>
+      <article class="card" data-id="{{ $p['id'] }}" data-slug="{{ $p['slug'] ?? '' }}">
+        <div class="ph"><a class="ph-link" href="{{ $cardHref }}" aria-label="{{ $p['name'] }}"><img src="{{ $imgUrl }}" alt="{{ $p['name'] }}" width="600" height="600" loading="lazy" decoding="async"></a>@if(!empty($p['badge']))<span class="badge">{{ $p['badge'] }}</span>@endif
+          <button class="fav" type="button" aria-label="Save {{ $p['name'] }}" aria-pressed="false" data-fav="{{ $p['id'] }}">♡</button></div>
         <div class="info"><span class="cat-l">{{ $p['cat'] }}@if(empty($p['stock'])) · <span class="sold">Sold out</span>@endif</span>
-          <h3>{{ $p['name'] }}</h3>
-          <div class="stars" aria-label="{{ $p['rating'] }} out of 5 stars">★★★★★<span>{{ $p['rating'] }} ({{ $p['reviews'] }})</span></div>
+          <h3><a href="{{ $cardHref }}">{{ $p['name'] }}</a></h3>
+          @if($verifiedCount > 0 && $verifiedRating > 0)
+          <div class="stars" aria-label="{{ number_format($verifiedRating, 1) }} out of 5 from verified buyers">★ {{ number_format($verifiedRating, 1) }} <span>({{ $verifiedCount }} verified)</span></div>
+          @endif
           <div class="foot"><div class="price">{{ $formattedPrice }}@if($formattedOld)<s>{{ $formattedOld }}</s>@endif</div>
             <button class="add" type="button" @disabled(empty($p['stock'])) aria-label="Add {{ $p['name'] }} to bag" data-add>+</button></div></div>
       </article>

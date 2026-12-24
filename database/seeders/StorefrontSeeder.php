@@ -17,7 +17,11 @@ class StorefrontSeeder extends Seeder
 {
     public function run(): void
     {
-        $home = (new HomeModel)->home();
+        $homeModel = new HomeModel;
+        $home = $homeModel->home();
+        if (empty($home['products'])) {
+            $home['products'] = $homeModel->seedCatalogue();
+        }
         $categoryMap = [];
 
         foreach ($home['categories'] as $index => $name) {
@@ -55,17 +59,17 @@ class StorefrontSeeder extends Seeder
                 'is_in_stock' => (bool) $item['stock'],
                 'stock_quantity' => $item['stock'] ? 25 : 0,
                 'low_stock_threshold' => 5,
-                'rating_average' => $item['rating'],
-                'rating_count' => $item['reviews'],
+                'rating_average' => 0,
+                'rating_count' => 0,
                 'badge' => $item['badge'],
-                'primary_image_url' => $this->imageUrl($item['img']),
-                'meta' => ['home_id' => $item['id'], 'unsplash_photo_id' => $item['img']],
+                'primary_image_url' => $this->imageUrl((string) ($item['img'] ?? '')),
+                'meta' => ['home_id' => $item['id']],
                 'published_at' => now(),
             ]);
 
             ProductImage::query()->updateOrCreate([
                 'product_id' => $product->id,
-                'url' => $this->imageUrl($item['img']),
+                'url' => $this->imageUrl((string) ($item['img'] ?? '')),
             ], [
                 'alt_text' => $item['name'],
                 'sort_order' => 0,
@@ -95,10 +99,6 @@ class StorefrontSeeder extends Seeder
             ['store.free_shipping_threshold', 'delivery', '10000', 'number', true],
             ['store.tax_rate', 'tax', '0', 'number', true],
             ['store.announcement', 'content', '', 'string', true],
-            ['store.opening_hours', 'contact', 'Mon–Sat, 9:00–19:00 EAT', 'string', true],
-            ['store.address', 'contact', 'Addis Ababa, Ethiopia', 'string', true],
-            ['store.phone', 'contact', '+251 00 000 0000', 'string', true],
-            ['store.email', 'contact', 'hello@easytech.example', 'string', true],
         ];
 
         foreach ($settings as [$key, $group, $value, $type, $isPublic]) {
@@ -134,9 +134,9 @@ class StorefrontSeeder extends Seeder
         }
 
         $banners = [
-            ['Work, without limits', 'Easy Tech Workspace', 'photo-1498050108023-c5249f4df085', '/shop?category=Laptops', 'Shop laptops'],
-            ['Built to play', 'Easy Tech Gaming', 'photo-1593305841991-05c297ba4575', '/shop?category=Gaming', 'Shop gaming'],
-            ['Made to create', 'Easy Tech Studio', 'photo-1496181133206-80ce9b88a853', '/shop?category=Monitors', 'Shop creator gear'],
+            ['Work, without limits', 'Easy Tech Workspace', 'photo-1498050108023-c5249f4df085', '/?category=Laptops#shop', 'Shop laptops'],
+            ['Built to play', 'Easy Tech Gaming', 'photo-1593305841991-05c297ba4575', '/?category=Gaming#shop', 'Shop gaming'],
+            ['Made to create', 'Easy Tech Studio', 'photo-1496181133206-80ce9b88a853', '/?category=Monitors#shop', 'Shop creator gear'],
         ];
 
         foreach ($banners as $index => [$title, $subtitle, $photoId, $linkUrl, $buttonText]) {
@@ -158,10 +158,10 @@ class StorefrontSeeder extends Seeder
 
         $pages = [
             ['about', 'About Easy Tech', '<p>Easy Tech builds, tunes, and supports laptops, gaming PCs, and desk gear in Addis Ababa.</p>'],
-            ['shipping-returns', 'Shipping & Returns', '<p>Fast delivery across Addis Ababa and Ethiopia. Unused items in original packaging may be returned within 7 days.</p>'],
-            ['warranty', 'Warranty', '<p>Every laptop and custom rig includes a 12-month local hardware warranty serviced by our technicians.</p>'],
-            ['privacy', 'Privacy Policy', '<p>We collect only the details needed to fulfil orders and protect your account. Card details never touch Easy Tech servers.</p>'],
-            ['terms', 'Terms of Service', '<p>Prices, stock, and order totals are verified server-side at checkout.</p>'],
+            ['shipping-returns', 'Shipping & Returns', '<p>Please contact the store team for current shipping and return details before ordering.</p>'],
+            ['warranty', 'Warranty', '<p>Please contact the store team to confirm the warranty for a specific product.</p>'],
+            ['privacy', 'Privacy Policy', '<p>The store privacy policy is being updated. Contact the store team if you need information about personal data before ordering.</p>'],
+            ['terms', 'Terms of Service', '<p>Prices, product availability, delivery and payment details are shown at checkout. Contact the store team with questions before ordering.</p>'],
         ];
 
         foreach ($pages as [$slug, $title, $body]) {
@@ -188,6 +188,6 @@ class StorefrontSeeder extends Seeder
 
     private function imageUrl(string $photoId, int $width = 1200): string
     {
-        return "https://images.unsplash.com/{$photoId}?auto=format&fit=crop&w={$width}&q=80";
+        return '/assets/img/product-placeholder.svg';
     }
 }

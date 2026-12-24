@@ -17,7 +17,7 @@ return [
     ],
     'payments' => [
         'default' => env('PAYMENT_DEFAULT_GATEWAY', 'sandbox'),
-        'sandbox_ui' => (bool) env('PAYMENT_SANDBOX_UI', env('APP_ENV', 'production') !== 'production' && env('PAYMENT_DEFAULT_GATEWAY', 'sandbox') === 'sandbox'),
+        'sandbox_ui' => env('PAYMENT_SANDBOX_UI'),
         'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET'),
         'gateways' => [
             'chapa' => [

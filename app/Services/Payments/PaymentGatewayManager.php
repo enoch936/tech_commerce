@@ -41,12 +41,41 @@ class PaymentGatewayManager
      *
      * @return list<array{key: string, label: string, configured: bool, hosted: bool, sandbox: bool}>
      */
+    /**
+     * Sandbox payments are available while the store runs without live gateway
+     * credentials, or when explicitly enabled for staging/testing.
+     */
+    public function sandboxEnabled(): bool
+    {
+        $explicit = config('services.payments.sandbox_ui');
+
+        if ($explicit === true) {
+            return true;
+        }
+
+        if ($explicit === false) {
+            return false;
+        }
+
+        if (strtolower((string) config('services.payments.default', 'sandbox')) !== 'sandbox') {
+            return false;
+        }
+
+        foreach (['chapa', 'telebirr', 'cbebirr', 'card'] as $key) {
+            if ($this->resolve($key)->isConfigured()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function statuses(): array
     {
         $rows = [];
 
         foreach (array_keys(self::GATEWAYS) as $key) {
-            if ($key === 'sandbox' && (app()->isProduction() || ! config('services.payments.sandbox_ui', false))) {
+            if ($key === 'sandbox' && ! $this->sandboxEnabled()) {
                 continue;
             }
 
@@ -67,10 +96,10 @@ class PaymentGatewayManager
     {
         $configured = strtolower((string) config('services.payments.default', 'sandbox'));
 
-        if ($this->supports($configured)) {
+        if ($this->supports($configured) && ($configured !== 'sandbox' || $this->sandboxEnabled())) {
             return $this->resolve($configured);
         }
 
-        return $this->resolve(app()->isProduction() ? 'chapa' : 'sandbox');
+        return $this->resolve($this->sandboxEnabled() ? 'sandbox' : 'chapa');
     }
 }

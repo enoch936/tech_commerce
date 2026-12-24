@@ -6,12 +6,120 @@ function scheduleProductFetch() {
   filterTimer = setTimeout(fetchProducts, 220);
 }
 
+/* ============ wishlist ============ */
+function getLocalWishlist() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("et_wishlist") || "[]");
+    return Array.isArray(parsed) ? parsed.map(Number).filter(id => Number.isFinite(id) && id > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function setLocalWishlist(ids) {
+  try { localStorage.setItem("et_wishlist", JSON.stringify([...new Set(ids.map(Number).filter(Boolean))])); } catch {}
+}
+
+function wishlistIds() {
+  const server = Array.isArray(ET_CONFIG.wishlist) ? ET_CONFIG.wishlist.map(Number) : [];
+  return [...new Set([...server, ...getLocalWishlist()])];
+}
+
+function syncFavButtons() {
+  const ids = new Set(wishlistIds());
+  $$("[data-fav]").forEach(button => {
+    const id = Number(button.dataset.fav || 0);
+    const on = id > 0 && ids.has(id);
+    button.classList.toggle("on", on);
+    button.textContent = on ? "♥" : "♡";
+    button.setAttribute("aria-pressed", String(on));
+  });
+  const badge = $("wishN");
+  if (badge) {
+    badge.textContent = String(ids.size);
+    badge.hidden = ids.size === 0;
+  }
+}
+
+async function toggleWishlist(button, productId) {
+  const id = Number(productId || 0);
+  if (!id) return;
+
+  if (ET_CONFIG.authenticated) {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    try {
+      const response = await fetch(`/account/wishlist/${encodeURIComponent(id)}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRF-TOKEN": token,
+        },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Could not update wishlist.");
+      const ids = new Set(wishlistIds());
+      if (data.wishlisted) ids.add(id); else ids.delete(id);
+      ET_CONFIG.wishlist = [...ids];
+      syncFavButtons();
+      toast(data.wishlisted ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (err) {
+      toast(err.message || "Could not update wishlist.");
+    }
+    return;
+  }
+
+  const ids = new Set(getLocalWishlist());
+  if (ids.has(id)) ids.delete(id); else ids.add(id);
+  setLocalWishlist([...ids]);
+  syncFavButtons();
+  toast(ids.has(id) ? "Saved to wishlist" : "Removed from wishlist");
+}
+
+/* ============ announcement bar ============ */
+function dismissAnnouncement(bar) {
+  if (bar) bar.hidden = true;
+  document.body.classList.remove("has-announce");
+  document.body.classList.add("announce-dismissed");
+}
+
+function initAnnouncement() {
+  const bar = $("announceBar");
+  if (!bar) return;
+  const text = (bar.querySelector("span")?.textContent || "").trim().replace(/\s+/g, " ");
+  const key = `et_announcement_dismissed:${text}`;
+  try {
+    if (localStorage.getItem(key) === "1") dismissAnnouncement(bar);
+  } catch {}
+  $("announceDismiss")?.addEventListener("click", () => {
+    try { localStorage.setItem(key, "1"); } catch {}
+    dismissAnnouncement(bar);
+  });
+  const setHeight = () => {
+    if (bar.hidden || !document.body.classList.contains("has-announce")) {
+      document.documentElement.style.removeProperty("--announce-h");
+      return;
+    }
+    document.documentElement.style.setProperty("--announce-h", `${bar.offsetHeight}px`);
+  };
+  setHeight();
+  addEventListener("resize", setHeight);
+}
+document.addEventListener("DOMContentLoaded", initAnnouncement);
+
 document.addEventListener("click", e => {
   const t = e.target;
   const jump = t.closest("[data-jump-cat]");
   if (jump) {
     e.preventDefault();
     setCat(jump.dataset.jumpCat);
+    return;
+  }
+  const tile = t.closest("[data-cat-tile]");
+  if (tile) {
+    e.preventDefault();
+    setCat(tile.dataset.catTile || "All");
     return;
   }
   const c = t.closest("[data-c]");
@@ -58,23 +166,32 @@ document.addEventListener("click", e => {
     clearShopFilters();
     return;
   }
-  if (t.closest("[data-fav]")) {
+  const fav = t.closest("[data-fav]");
+  if (fav) {
+    e.preventDefault();
     e.stopPropagation();
-    const b = t.closest("[data-fav]");
-    b.classList.toggle("on");
-    b.textContent = b.classList.contains("on") ? "♥" : "♡";
+    toggleWishlist(fav, fav.dataset.fav);
     return;
   }
   if (t.closest("[data-add]")) {
+    e.preventDefault();
     e.stopPropagation();
+    const button = t.closest("[data-add]");
     const card = t.closest(".card");
+    if (!card) return;
     const id = Number(card.dataset.id);
-    addToBag(P.find(p => p.id === id) || ALL_P.find(p => p.id === id));
-    return;
-  }
-  const card = t.closest(".card");
-  if (card && card.dataset.id) {
-    openDetail(Number(card.dataset.id), card.dataset.slug || "");
+    const local = P.find(p => p.id === id) || ALL_P.find(p => p.id === id);
+    if (local) {
+      addToBag(local);
+      return;
+    }
+    const slug = card.dataset.slug || "";
+    if (!slug || typeof API === "undefined" || typeof mapProduct !== "function") return;
+    if (button) button.disabled = true;
+    API.product(slug)
+      .then(res => addToBag(mapProduct(res.data || res)))
+      .catch(err => toast(err.message || "Could not add item to bag"))
+      .finally(() => { if (button) button.disabled = false; });
     return;
   }
   if (t.closest("[data-close]")) {
@@ -91,14 +208,12 @@ document.addEventListener("click", e => {
     selColor = col.dataset.col;
     $$("[data-col]").forEach(b => b.classList.toggle("on", b === col));
     setTint(selColor);
-    if (cur && col.dataset.colId) {
-      const match = Array.isArray(cur.images)
+    if (cur) {
+      const match = Array.isArray(cur.images) && col.dataset.colId
         ? cur.images.find(image => Number(image.colour_option_value_id) === Number(col.dataset.colId))
         : null;
-      if (match) {
-        const pdImage = $("pdImg")?.querySelector("img");
-        if (pdImage) pdImage.src = safeUrl(match.url);
-      }
+      const pdImage = $("pdImg")?.querySelector("img");
+      if (pdImage) pdImage.src = safeUrl(match ? match.url : cur.img);
     }
     return;
   }
@@ -135,7 +250,15 @@ document.addEventListener("click", e => {
     removeBagItem(Number(rm.dataset.rm));
     return;
   }
-  if (t.closest("#openBag")) {
+  if (t.closest("#openBag,[data-open-bag]")) {
+    const menu = $("mobileMenu");
+    if (menu?.classList.contains("open")) {
+      menu.classList.remove("open");
+      menu.setAttribute("aria-hidden", "true");
+      $("mobileMenuBackdrop")?.setAttribute("hidden", "");
+      $("menuBtn")?.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("mobile-menu-open");
+    }
     drawBag();
     open("lBag");
     refreshCart();
@@ -220,9 +343,6 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     if ($("q")) $("q").focus();
     if ($("shop")) $("shop").scrollIntoView();
-  }
-  if (e.key === "Enter" && e.target.classList && e.target.classList.contains("card") && e.target.dataset.id) {
-    openDetail(Number(e.target.dataset.id), e.target.dataset.slug || "");
   }
 });
 

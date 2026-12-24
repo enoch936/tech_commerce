@@ -13,6 +13,7 @@ use App\Models\Wishlist;
 use App\Models\WishlistItem;
 use App\Services\AuditLogger;
 use App\Services\OrderService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -120,7 +121,7 @@ class AccountController extends Controller
         return back()->with('success', 'Address removed.');
     }
 
-    public function toggleWishlist(Product $product, Request $request): RedirectResponse
+    public function toggleWishlist(Product $product, Request $request): RedirectResponse|JsonResponse
     {
         $user = $request->user();
         $wishlist = Wishlist::query()->firstOrCreate(
@@ -136,6 +137,10 @@ class AccountController extends Controller
         if ($existing) {
             $existing->delete();
 
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => true, 'wishlisted' => false, 'message' => 'Removed from wishlist.']);
+            }
+
             return back()->with('success', 'Removed from wishlist.');
         }
 
@@ -143,6 +148,10 @@ class AccountController extends Controller
             'wishlist_id' => $wishlist->id,
             'product_id' => $product->id,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'wishlisted' => true, 'message' => 'Saved to wishlist.']);
+        }
 
         return back()->with('success', 'Saved to wishlist.');
     }

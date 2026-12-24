@@ -14,11 +14,9 @@ function buildFleet() {
     const product = ALL_P.find(p => p.id === Number(f.pid)) || P.find(p => p.id === Number(f.pid));
     const name = product ? product.name : "";
     const hue = safeHex(f.hue || "#2f6bff");
-    const imgUrl = safeUrl(String(f.img || "").startsWith("http") || String(f.img || "").startsWith("/")
-      ? f.img
-      : `https://images.unsplash.com/${encodeURIComponent(String(f.img || ""))}?auto=format&fit=crop&w=1000&q=80`);
+    const imgUrl = String(f.img || "").startsWith("/") && !String(f.img || "").startsWith("//") ? f.img : FALLBACK_IMG;
     return `<div class="fl" data-i="${i}" style="--c:${hue}"><div class="body"><div class="glow"></div>
-      <div class="scr"><div class="in"><img src="${esc(imgUrl)}" alt="${esc(name)}"></div></div><div class="base"></div></div>
+      <div class="scr"><div class="in"><img src="${esc(safeUrl(imgUrl) || FALLBACK_IMG)}" alt="${esc(name)}" width="1000" height="700" loading="lazy" decoding="async"></div></div><div class="base"></div></div>
       <div class="lab">${esc(name)}<small>${esc(f.k)}</small></div></div>`;
   }).join("");
   const dots = $("fDots");
@@ -45,6 +43,21 @@ function setFleetText(i) {
   }
   if (fpr && p) {
     fpr.innerHTML = `${esc(money(p.price, p.currency))}${p.old ? ` <s>${esc(money(p.old, p.currency))}</s>` : ""}`;
+  }
+  const fspecs = $("fSpecs");
+  if (fspecs) {
+    fspecs.innerHTML = (Array.isArray(f.specs) ? f.specs : []).slice(0, 3).map(spec =>
+      `<span><small>${esc(spec.name || "")}</small>${esc(spec.value || "")}</span>`
+    ).join("");
+  }
+  const flink = $("fLink");
+  if (flink) {
+    if (f.slug) {
+      flink.href = `/products/${encodeURIComponent(f.slug)}`;
+      flink.hidden = false;
+    } else {
+      flink.hidden = true;
+    }
   }
   if (fPin) {
     fPin.style.setProperty("--hue", hue + "33");

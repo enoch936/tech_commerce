@@ -3,11 +3,17 @@ let shopReqId = 0;
 
 function renderCats() {
   const catsEl = $("cats");
-  if (!catsEl) return;
-  catsEl.innerHTML = CATS.map(c => {
-    const n = c === "All" ? ALL_P.length : (CAT_COUNTS[c] || 0);
-    return `<button class="cat ${c === cat ? "on" : ""}" type="button" role="tab" aria-selected="${c === cat}" data-c="${esc(c)}">${esc(c)}<small>${n}</small></button>`;
-  }).join("");
+  if (catsEl) {
+    catsEl.innerHTML = CATS.map(c => {
+      const n = c === "All" ? ALL_P.length : (CAT_COUNTS[c] || 0);
+      return `<button class="cat ${c === cat ? "on" : ""}" type="button" role="tab" aria-selected="${c === cat}" data-c="${esc(c)}">${esc(c)}<small>${n}</small></button>`;
+    }).join("");
+  }
+  $$("[data-cat-tile]").forEach(tile => {
+    const on = tile.dataset.catTile === cat;
+    tile.classList.toggle("on", on);
+    tile.setAttribute("aria-pressed", String(on));
+  });
 }
 
 function renderBrandFilter() {
@@ -161,17 +167,24 @@ function render() {
   }
 
   count.textContent = `${P.length} ${P.length === 1 ? "product" : "products"}`;
-  grid.innerHTML = P.length ? P.map(p => `
-    <article class="card" data-id="${Number(p.id)}" data-slug="${esc(p.slug)}" tabindex="0" aria-label="${esc(p.name)}">
-      <div class="ph"><img src="${esc(safeUrl(p.img))}" alt="${esc(p.name)}" loading="lazy">${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ""}
-        <button class="fav" type="button" aria-label="Save ${esc(p.name)}" data-fav>♡</button></div>
+  grid.innerHTML = P.length ? P.map(p => {
+    const href = p.slug ? `/products/${encodeURIComponent(p.slug)}` : `/#shop`;
+    const ratingHtml = (Number(p.reviews) > 0 && Number(p.rating) > 0)
+      ? `<div class="stars" aria-label="${Number(p.rating).toFixed(1)} out of 5 from verified buyers">★ ${Number(p.rating).toFixed(1)} <span>(${Number(p.reviews)} verified)</span></div>`
+      : "";
+    return `
+    <article class="card" data-id="${Number(p.id)}" data-slug="${esc(p.slug)}">
+      <div class="ph"><a class="ph-link" href="${href}" aria-label="${esc(p.name)}"><img src="${esc(safeUrl(p.img) || FALLBACK_IMG)}" alt="${esc(p.name)}" width="600" height="600" loading="lazy" decoding="async"></a>${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ""}
+        <button class="fav" type="button" aria-label="Save ${esc(p.name)}" aria-pressed="false" data-fav="${Number(p.id)}">♡</button></div>
       <div class="info"><span class="cat-l">${esc(p.cat)}${p.stock ? "" : ' · <span class="sold">Sold out</span>'}</span>
-        <h3>${esc(p.name)}</h3>
-        <div class="stars" aria-label="${Number(p.rating)} out of 5 stars">★★★★★<span>${esc(p.rating)} (${Number(p.reviews)})</span></div>
+        <h3><a href="${href}">${esc(p.name)}</a></h3>
+        ${ratingHtml}
         <div class="foot"><div class="price">${esc(money(p.price, p.currency))}${p.old ? `<s>${esc(money(p.old, p.currency))}</s>` : ""}</div>
           <button class="add" type="button" ${p.stock ? "" : "disabled"} aria-label="Add ${esc(p.name)} to bag" data-add>+</button></div></div>
-    </article>`).join("") : `<div class="none"><strong>No products match</strong><p>Try clearing one or more filters.</p><button class="btn line" type="button" data-clear-filter="all">Clear all filters</button></div>`;
+    </article>`;
+  }).join("") : `<div class="none"><strong>No products match</strong><p>Try clearing one or more filters.</p><button class="btn line" type="button" data-clear-filter="all">Clear all filters</button></div>`;
   $$(".card").forEach(tilt);
+  if (typeof syncFavButtons === "function") syncFavButtons();
 }
 
 async function fetchProducts() {

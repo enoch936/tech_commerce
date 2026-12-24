@@ -1,10 +1,10 @@
 # Deployment
 
-Target: cPanel shared hosting (PHP 8.4.27 or later, MySQL/MariaDB, no Redis, no root access).
+Target: cPanel shared hosting (PHP 8.3 or later, MySQL/MariaDB, no Redis, no root access).
 
 ## 1. Prepare the account
 
-- Select **PHP 8.4** in MultiPHP Manager / Select PHP Version. PHP **8.4.27+** is required; older 8.4 builds are not supported.
+- Select **PHP 8.3 or 8.4** in MultiPHP Manager / Select PHP Version. The app checks the PHP version at boot and requires **8.3+**.
 - Enable extensions for both the web PHP runtime and CLI: `bcmath`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `mbstring`, `mysqlnd`, `openssl`, `pdo_mysql`, `pdo_sqlite` (tests only), `tokenizer`, `xml`, `zip`. GD is required for secure image decoding, metadata stripping, and resizing; enabling it only for CLI does not enable it for the web server.
 - Create a MySQL database and user in cPanel and note the database name, username, password and host.
 - Confirm SSH access (or cPanel Terminal) is available for Composer and Artisan commands.
@@ -107,7 +107,7 @@ cPanel cron (cron type: *Once per minute*):
 * * * * * /usr/local/bin/php /home/USER/tech_commerce/artisan schedule:run >> /dev/null 2>&1
 ```
 
-Use the PHP 8.4 binary path reported by `which php` or cPanel's Select PHP Version page; some hosts use `/usr/local/bin/php84` or `/usr/bin/php`.
+Use the PHP 8.3+ binary path reported by `which php` or cPanel's Select PHP Version page; some hosts use `/usr/local/bin/php84` or `/usr/bin/php`.
 
 `QUEUE_CONNECTION=database` stores jobs in the `jobs` table; no Redis service is needed. Long-running `queue:work` daemons are often killed on shared hosting, so use short, non-overlapping cron invocations:
 
@@ -146,7 +146,7 @@ The admin notification center and navigation counts use authenticated database-b
 
 ## 10. Post-deploy checklist
 
-- `php artisan --version` reports Laravel 12 and PHP 8.4.27+.
+- `php artisan --version` reports Laravel 12 and PHP 8.3+.
 - `https://example.com/` and `https://example.com/api/catalog/home` return 200.
 - `GET https://example.com/api/docs/openapi` serves the OpenAPI document.
 - Scheduler and queue cron entries exist and write no errors.

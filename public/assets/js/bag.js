@@ -29,10 +29,10 @@ async function refreshCart() {
 }
 
 async function addToBag(p, variantId = null, quantity = 1) {
-  if (!p) return;
+  if (!p) return false;
   if (!p.stock) {
     toast("That item is currently sold out");
-    return;
+    return false;
   }
 
   let chosenVariantId = variantId;
@@ -49,8 +49,10 @@ async function addToBag(p, variantId = null, quantity = 1) {
     applyCart(res);
     bump();
     toast(`${p.name} added`);
+    return true;
   } catch (err) {
     toast(err.message || "Could not add item to bag");
+    return false;
   }
 }
 
@@ -97,6 +99,8 @@ function drawBag() {
   const countEl = $("bagN");
   const rowsEl = $("bagRows");
   const footEl = $("bagFoot");
+  const mobileCount = $("mobileBagN");
+  if (mobileCount) mobileCount.textContent = String(cart.item_count);
   if (!countEl || !rowsEl || !footEl) return;
 
   countEl.textContent = String(cart.item_count);

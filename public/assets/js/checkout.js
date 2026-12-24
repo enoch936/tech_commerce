@@ -160,7 +160,8 @@ async function openCheckout() {
 
   co.innerHTML = `<section class="co-main">
     <h2 id="coHeading">Checkout</h2>
-    <p class="co-sub">All totals and availability are verified on the server. Payments use hosted provider pages — card numbers never touch Easy Tech.</p>
+    <p class="co-sub">All totals and availability are verified on the server. Delivery is calculated from your city before you pay.</p>
+    <p class="co-legal">Read our <a href="/pages/terms">Terms of Service</a>, <a href="/pages/privacy">Privacy Policy</a>, <a href="/pages/shipping-returns">Shipping &amp; returns</a> and <a href="/pages/warranty">Warranty</a> before ordering.</p>
     <div id="coError" role="alert" aria-live="assertive" style="color:#b91c1c;font-size:13px;margin-bottom:10px"></div>
     <form id="coForm" aria-labelledby="coHeading" novalidate>
       <div class="fld"><label for="cName2">Full name</label><input id="cName2" name="name" value="${esc(userName)}" autocomplete="name" required maxlength="255" placeholder="Your full name"></div>

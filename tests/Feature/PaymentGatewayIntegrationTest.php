@@ -45,10 +45,12 @@ class PaymentGatewayIntegrationTest extends TestCase
         }
     }
 
-    public function test_sandbox_gateway_refuses_to_charge_in_production(): void
+    public function test_sandbox_gateway_refuses_to_charge_when_sandbox_mode_is_disabled(): void
     {
         $originalEnv = $this->app->environment();
+        $originalSandbox = config('services.payments.sandbox_ui');
         $this->app->instance('env', 'production');
+        config(['services.payments.sandbox_ui' => false]);
 
         try {
             $user = $this->customer();
@@ -60,7 +62,7 @@ class PaymentGatewayIntegrationTest extends TestCase
                 'gateway' => 'sandbox',
             ])->assertStatus(301);
 
-            // Over HTTPS in production, sandbox refuses to charge (503).
+            // Over HTTPS in production with sandbox disabled, sandbox refuses to charge (503).
             $this->postJson('https://localhost/api/payments/'.$order->id.'/confirm', [
                 'gateway' => 'sandbox',
             ])->assertStatus(503)
@@ -69,6 +71,45 @@ class PaymentGatewayIntegrationTest extends TestCase
             $this->assertSame('pending', (string) $order->fresh()->status);
         } finally {
             $this->app->instance('env', $originalEnv);
+            config(['services.payments.sandbox_ui' => $originalSandbox]);
+        }
+    }
+
+    public function test_sandbox_gateway_charges_in_production_when_sandbox_mode_is_active(): void
+    {
+        $originalEnv = $this->app->environment();
+        $originalSandbox = config('services.payments.sandbox_ui');
+        $this->app->instance('env', 'production');
+        config(['services.payments.sandbox_ui' => true]);
+
+        try {
+            $user = $this->customer();
+            $product = $this->product(['price' => '500.00']);
+            $variant = $this->variant($product, ['price' => '500.00']);
+            $inventory = $this->inventory($product, $variant, 4, [
+                'reserved' => 1,
+                'reserved_quantity' => 1,
+            ]);
+            $order = $this->order($user, [
+                'status' => 'pending',
+                'payment_status' => 'unpaid',
+                'grand_total' => '500.00',
+                'total' => '500.00',
+            ]);
+            $this->orderItem($order, $product, $variant, 1);
+            Sanctum::actingAs($user, ['*']);
+
+            $response = $this->postJson('https://localhost/api/payments/'.$order->id.'/confirm', [
+                'gateway' => 'sandbox',
+            ])->assertOk()->assertJsonPath('data.status', 'captured');
+
+            $this->assertContains($response->status(), [200, 201]);
+            $statuses = [(string) $order->fresh()->status, (string) $order->fresh()->payment_status];
+            $this->assertTrue(in_array('paid', $statuses, true) || in_array('captured', $statuses, true));
+            $this->assertSame(4, (int) $inventory->fresh()->quantity);
+        } finally {
+            $this->app->instance('env', $originalEnv);
+            config(['services.payments.sandbox_ui' => $originalSandbox]);
         }
     }
 

@@ -95,10 +95,14 @@ class CatalogService
             ?: data_get($images->firstWhere('is_primary', true), 'url')
             ?: data_get($images->first(), 'url')
             ?: '');
+        $primaryImage = $this->localImageUrl($primaryImage);
 
         $options = $product->relationLoaded('options') ? $product->options : $this->catalog->options($id);
         $variants = $product->relationLoaded('variants') ? $product->variants : $this->catalog->variants($id);
-        $reviews = $product->relationLoaded('reviews') ? $product->reviews : $this->catalog->reviews($id);
+        $reviews = $product->relationLoaded('verifiedReviews') ? $product->verifiedReviews : $this->catalog->reviews($id);
+        $rating = data_get($product, 'verified_reviews_avg');
+        $reviewCount = data_get($product, 'verified_reviews_count');
+        $attributes = $product->relationLoaded('attributes') ? $product->attributes : collect();
 
         return [
             'id' => $id,
@@ -112,8 +116,8 @@ class CatalogService
             'badge' => data_get($product, 'badge'),
             'sku' => data_get($product, 'sku'),
             'primary_image_url' => $primaryImage !== '' ? $primaryImage : null,
-            'rating' => (float) data_get($product, 'rating_average', 0),
-            'reviews_count' => (int) data_get($product, 'rating_count', 0),
+            'rating' => round((float) ($rating ?? $reviews->avg('rating') ?? 0), 2),
+            'reviews_count' => (int) ($reviewCount ?? $reviews->count()),
             'stock' => (int) data_get($product, 'stock_quantity', 0),
             'is_active' => (bool) data_get($product, 'is_active', true),
             'is_in_stock' => (bool) data_get($product, 'is_in_stock', true),
@@ -131,13 +135,18 @@ class CatalogService
             ] : null,
             'images' => $images->map(fn ($image): array => [
                 'id' => (int) data_get($image, 'id', 0),
-                'url' => data_get($image, 'url'),
+                'url' => $this->localImageUrl((string) data_get($image, 'url', '')),
                 'alt' => data_get($image, 'alt_text') ?: data_get($product, 'name', ''),
                 'position' => (int) data_get($image, 'sort_order', 0),
                 'is_primary' => (bool) data_get($image, 'is_primary', false),
                 'product_variant_id' => data_get($image, 'product_variant_id'),
                 'colour_option_value_id' => data_get($image, 'colour_option_value_id'),
             ])->values()->all(),
+            'attributes' => $attributes->map(fn ($attribute): array => [
+                'name' => (string) data_get($attribute, 'name', ''),
+                'value' => (string) data_get($attribute, 'value', ''),
+            ])->filter(fn (array $attribute): bool => $attribute['name'] !== '' && $attribute['value'] !== '')
+                ->values()->all(),
             'options' => $options->map(fn ($option): array => [
                 'id' => (int) data_get($option, 'id', 0),
                 'name' => data_get($option, 'name'),
@@ -175,5 +184,28 @@ class CatalogService
                 'created_at' => data_get($review, 'created_at'),
             ])->values()->all(),
         ];
+    }
+
+    private function localImageUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '/assets/img/product-placeholder.svg';
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (is_string($host) && $host !== '' && is_string($appHost) && $host === $appHost) {
+            $path = (string) (parse_url($url, PHP_URL_PATH) ?: '/');
+            $query = parse_url($url, PHP_URL_QUERY);
+
+            return $path.($query ? '?'.$query : '');
+        }
+
+        return '/assets/img/product-placeholder.svg';
     }
 }

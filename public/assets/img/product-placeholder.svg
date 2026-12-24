@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" role="img" aria-labelledby="title desc">
+  <title id="title">Product image unavailable</title>
+  <desc id="desc">A simple laptop illustration used until a real product photo is uploaded.</desc>
+  <rect width="800" height="640" fill="#f5f7fb"/>
+  <circle cx="400" cy="278" r="175" fill="#edf2ff"/>
+  <rect x="236" y="170" width="328" height="214" rx="18" fill="#151922"/>
+  <rect x="249" y="183" width="302" height="188" rx="10" fill="#fff"/>
+  <rect x="268" y="202" width="264" height="150" rx="7" fill="#e9efff"/>
+  <path d="M268 322h264v30H268z" fill="#2f6bff" opacity=".12"/>
+  <circle cx="400" cy="271" r="34" fill="#fff" stroke="#c8d5ff" stroke-width="3"/>
+  <path d="M370 397h60l30 27H340z" fill="#b5bfce"/>
+  <path d="M205 426h390l-33 25H238z" fill="#d9e0eb"/>
+  <path d="M180 452h440c-6 15-21 24-38 24H218c-17 0-32-9-38-24z" fill="#aeb8c8"/>
+  <text x="400" y="548" text-anchor="middle" fill="#667085" font-family="system-ui,sans-serif" font-size="20">Product photo coming soon</text>
+</svg>

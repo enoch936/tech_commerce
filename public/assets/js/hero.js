@@ -27,8 +27,8 @@ function heroFrame(){
     const intro=ease(seg(t,0,.34));
     const turn=ease(seg(t,.42,.8));
     const out=ease(seg(t,.84,1));
-    // The title follows the laptop timeline, but counter-rotates to remain billboard upright.
-    wordmark.style.transform=`translate(-50%,-50%) translateY(${lerp(34,-4,intro)+Math.sin(turn*Math.PI)*-20-out*60}px) scale(${lerp(.62,1,intro)*lerp(1,.9,out)}) rotateX(${lerp(0,-Math.sin(turn*Math.PI)*4,turn)}deg) rotateY(${-Math.sin(turn*Math.PI)*0}deg)`;
+    // The headline follows the laptop timeline, but counter-rotates to remain billboard upright.
+    wordmark.style.transform=`translateY(${lerp(34,-4,intro)+Math.sin(turn*Math.PI)*-20-out*60}px) scale(${lerp(.88,1,intro)*lerp(1,.92,out)}) rotateX(${lerp(0,-Math.sin(turn*Math.PI)*4,turn)}deg)`;
     wordmark.style.opacity=1-out;
     wordLetters.forEach((letter,index)=>{
       if(REDUCE){letter.style.opacity="1";letter.style.transform="none";return}
@@ -66,11 +66,11 @@ function heroFrame(){
   const in3=ease(seg(t,.56,.68))*(1-ease(seg(t,.8,.9)));
   if(c3){c3.style.opacity=in3;c3.style.transform=`translateY(${(1-in3)*30}px)`;c3.style.alignItems="start";c3.style.paddingTop="12vh"}
   /* floating spec tags appear while it's open and facing front */
-  $("tagA").classList.toggle("show",t>.34&&t<.5);
-  $("tagB").classList.toggle("show",t>.36&&t<.5);
-  $("tagC").classList.toggle("show",t>.38&&t<.5);
+  $("tagA")?.classList.toggle("show",t>.34&&t<.5);
+  $("tagB")?.classList.toggle("show",t>.36&&t<.5);
+  $("tagC")?.classList.toggle("show",t>.38&&t<.5);
   /* the screen changes picture as it turns */
   const si=t<.5?0:t<.66?1:2;
   if(si!==lastSlide){slides.forEach((s,i)=>s.classList.toggle("on",i===si));lastSlide=si}
-  hint.style.opacity=t<.03?1:0;
+  if(hint)hint.style.opacity=t<.03?1:0;
 }

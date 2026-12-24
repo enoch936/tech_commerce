@@ -38,7 +38,8 @@ class PaymentController extends ApiController
 
             $validated = $request->validated();
 
-            if (app()->isProduction() || ! config('services.payments.sandbox_ui')) {
+            $requestedGateway = strtolower((string) data_get($validated, 'gateway', ''));
+            if (! $this->gateways->sandboxEnabled() || $requestedGateway !== 'sandbox') {
                 unset($validated['simulate_failure']);
             }
 

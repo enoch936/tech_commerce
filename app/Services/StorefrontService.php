@@ -16,7 +16,7 @@ class StorefrontService
 
     public function home(): array
     {
-        $payload = CatalogCache::remember('storefront_home', function (): array {
+        $payload = CatalogCache::remember('storefront_home_v2', function (): array {
             $settings = [];
 
             foreach ($this->catalog->settings() as $setting) {
@@ -49,11 +49,21 @@ class StorefrontService
                 }
             }
 
-            $fleet = collect($homeModel['fleet'] ?? [])->map(function (array $item) use ($homeIdMap, $products): array {
+            $productsById = collect($products)->keyBy('id');
+            $fleet = collect($homeModel['fleet'] ?? [])->map(function (array $item) use ($homeIdMap, $products, $productsById): array {
                 $homePid = (int) ($item['pid'] ?? 0);
                 $realId = $homeIdMap[$homePid] ?? ($products[0]['id'] ?? $homePid);
+                $product = $productsById->get($realId);
+                $merged = array_merge($item, ['pid' => $realId]);
 
-                return array_merge($item, ['pid' => $realId]);
+                if (is_array($product)) {
+                    $merged['img'] = data_get($product, 'primary_image_url') ?: '/assets/img/product-placeholder.svg';
+                    $merged['slug'] = (string) data_get($product, 'slug', '');
+                    $merged['name'] = (string) data_get($product, 'name', '');
+                    $merged['specs'] = array_slice((array) data_get($product, 'attributes', []), 0, 4);
+                }
+
+                return $merged;
             })->values()->all();
 
             return [
@@ -87,7 +97,7 @@ class StorefrontService
             ];
         });
 
-        $payload['sandbox_ui'] = (bool) (config('services.payments.sandbox_ui') && ! app()->isProduction());
+        $payload['sandbox_ui'] = app(\App\Services\Payments\PaymentGatewayManager::class)->sandboxEnabled();
 
         return $payload;
     }

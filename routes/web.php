@@ -29,10 +29,12 @@ use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\Storefront\AccountController;
 use App\Http\Controllers\Storefront\HomeController;
+use App\Http\Controllers\Storefront\ProductController as StorefrontProductController;
 use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/products/{slug}', [StorefrontProductController::class, 'show'])->name('products.show');
 Route::get('/locale/{locale}', function (string $locale) {
     $locale = in_array($locale, ['en', 'am'], true) ? $locale : 'en';
     session(['locale' => $locale]);

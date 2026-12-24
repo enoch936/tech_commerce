@@ -4,7 +4,7 @@ let FLEET = [];
 let CATS = ["All"];
 let CAT_COUNTS = {};
 
-const FALLBACK_IMG = "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=80";
+const FALLBACK_IMG = "/assets/img/product-placeholder.svg";
 
 function mapProduct(raw) {
   const imageUrl = safeUrl(
@@ -40,6 +40,7 @@ function mapProduct(raw) {
     images: Array.isArray(raw.images) ? raw.images : [],
     options: Array.isArray(raw.options) ? raw.options : [],
     variants: Array.isArray(raw.variants) ? raw.variants : [],
+    attributes: Array.isArray(raw.attributes) ? raw.attributes : [],
     reviewsList: Array.isArray(raw.reviews) ? raw.reviews : [],
   };
 }

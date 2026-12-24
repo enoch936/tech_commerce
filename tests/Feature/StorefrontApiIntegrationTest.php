@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Brand;
 use App\Models\Cart;
 use App\Models\Order;
+use App\Models\Review;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -83,16 +84,28 @@ class StorefrontApiIntegrationTest extends TestCase
             'is_in_stock' => false,
         ]);
 
+        Review::query()->create([
+            'product_id' => $aero->id,
+            'rating' => 5,
+            'title' => 'Great machine',
+            'body' => 'Fast and quiet.',
+            'is_approved' => true,
+            'is_verified_purchase' => true,
+        ]);
+
         $home = $this->getJson('/api/catalog/home')->assertOk();
         $home->assertJsonPath('currency', 'ETB');
         $home->assertJsonPath('fleet.0.pid', $aero->id);
         $this->assertNotEmpty($home->json('products'));
+        $this->assertSame('/assets/img/product-placeholder.svg', collect($home->json('products'))->firstWhere('id', $aero->id)['primary_image_url']);
 
         $filtered = $this->getJson('/api/catalog/products?category=Laptops&in_stock=1&min_rating=4.5&min_price=500&max_price=1000&sort=price_asc')
             ->assertOk();
         $this->assertCount(1, $filtered->json('data'));
         $filtered->assertJsonPath('data.0.id', $aero->id);
-        $filtered->assertJsonPath('data.0.primary_image_url', 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=900');
+        $filtered->assertJsonPath('data.0.rating', 5);
+        $filtered->assertJsonPath('data.0.reviews_count', 1);
+        $filtered->assertJsonPath('data.0.primary_image_url', '/assets/img/product-placeholder.svg');
     }
 
     public function test_storefront_filters_by_brand_and_discounted_price(): void

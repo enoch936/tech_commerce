@@ -16,7 +16,7 @@ class HomePresenter
     {
         $data = $this->model->home();
         $currency = $this->catalog->currency();
-        $sandboxUi = (bool) (config('services.payments.sandbox_ui') && ! app()->isProduction());
+        $sandboxUi = app(\App\Services\Payments\PaymentGatewayManager::class)->sandboxEnabled();
 
         return [
             'data' => $data,
