@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const $ = (id) => document.getElementById(id);
   const root = $('pd');
   if (!root) return;
@@ -8,6 +8,7 @@
   const colours = Array.isArray(data.colours) ? data.colours : [];
   const currency = data.currency || 'ETB';
   const fmt = (n) => Number(n).toLocaleString('en') + ' ' + currency;
+  const imgUrl = (url,w) => { if(!url) return ''; const s=String(url); if(!s.includes('res.cloudinary.com/')||!s.includes('/upload/')) return s; const t=['f_auto','q_auto','dpr_auto']; if(w) t.push('c_limit','w_'+w); return s.replace('/upload/','/upload/'+t.join(',')+'/'); };
   let active = 0;
   let selected = colours[0] || null;
   let qty = 1;
@@ -24,7 +25,7 @@
   function paintImage(){
     const img = $('pdImg'); if(!img) return;
     const it = images[active] || images[0];
-    img.src = it.url; img.alt = it.alt || data.name || '';
+    img.src = imgUrl(it.url, 960); img.srcset = [480,720,960,1200].map(w=>imgUrl(it.url,w)+' '+w+'w').join(', '); img.sizes='(max-width: 900px) 100vw, 50vw'; img.alt = it.alt || data.name || '';
     document.querySelectorAll('#pdThumbs .pp-thumb').forEach((b,i)=>{ b.classList.toggle('on', i===active); b.setAttribute('aria-current', i===active?'true':'false'); });
   }
   function paintPrice(){
@@ -111,3 +112,4 @@
 
   paintImage(); paintPrice(); paintStock();
 })();
+

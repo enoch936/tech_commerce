@@ -1,4 +1,4 @@
-@extends('layouts.storefront-product')
+﻿@extends('layouts.storefront-product')
 
 @section('content')
 @php
@@ -24,7 +24,7 @@ $categoryHref = route('home').($categoryName !== '' ? '?category='.rawurlencode(
 <div class="pp-card" id="pd" data-id="{{ $product['id'] }}" data-slug="{{ $product['slug'] }}">
   <div class="pp-gallery" id="pdGallery" tabindex="0" aria-label="Product images">
     <div class="pp-main" id="pdStage">
-      <img id="pdImg" src="{{ $firstImage['url'] }}" alt="{{ $firstImage['alt'] }}" width="900" height="675" loading="eager" decoding="async" fetchpriority="high">
+      <img id="pdImg" src="{{ \App\Support\Media::url($firstImage['url'], 960) }}" srcset="{{ \App\Support\Media::srcset($firstImage['url'], [480,720,960,1200]) }}" sizes="(max-width: 900px) 100vw, 50vw" alt="{{ $firstImage['alt'] }}" width="900" height="675" loading="eager" decoding="async" fetchpriority="high">
       @if(!empty($product['badge']))
       <span class="pp-badge">{{ $product['badge'] }}</span>
       @endif
@@ -40,7 +40,7 @@ $categoryHref = route('home').($categoryName !== '' ? '?category='.rawurlencode(
     <div class="pp-thumbs" id="pdThumbs" role="group" aria-label="Image thumbnails" @if(count($images) < 2) hidden @endif>
       @foreach($images as $index => $image)
       <button class="pp-thumb {{ $index === 0 ? 'on' : '' }}" type="button" data-index="{{ $index }}" aria-label="Show image {{ $index + 1 }}{{ $image['colour'] !== '' ? ' — '.$image['colour'] : '' }}" aria-current="{{ $index === 0 ? 'true' : 'false' }}">
-        <img src="{{ $image['url'] }}" alt="" width="96" height="96" loading="lazy" decoding="async">
+        <img src="{{ \App\Support\Media::url($image['url'], 160) }}" alt="" width="96" height="96" loading="lazy" decoding="async">
       </button>
       @endforeach
     </div>
@@ -219,7 +219,7 @@ $categoryHref = route('home').($categoryName !== '' ? '?category='.rawurlencode(
       $relCount = (int) ($item['reviews_count'] ?? 0);
     @endphp
     <article class="card" data-id="{{ $item['id'] }}" data-slug="{{ $item['slug'] ?? '' }}">
-      <div class="ph"><a class="ph-link" href="{{ $relHref }}" aria-label="{{ $item['name'] }}"><img src="{{ $relImg }}" alt="{{ $item['name'] }}" width="600" height="600" loading="lazy" decoding="async"></a>@if($relOff > 0)<span class="badge">-{{ $relOff }}%</span>@endif
+      <div class="ph"><a class="ph-link" href="{{ $relHref }}" aria-label="{{ $item['name'] }}"><img src="{{ \App\Support\Media::url($relImg, 480) }}" srcset="{{ \App\Support\Media::srcset($relImg, [240,360,480]) }}" sizes="(max-width: 700px) 50vw, 25vw" alt="{{ $item['name'] }}" width="600" height="600" loading="lazy" decoding="async"></a>@if($relOff > 0)<span class="badge">-{{ $relOff }}%</span>@endif
         <button class="fav" type="button" aria-label="Save {{ $item['name'] }}" aria-pressed="false" data-fav="{{ $item['id'] }}">♡</button></div>
       <div class="info"><span class="cat-l">{{ $item['category']['name'] ?? 'Easy Tech' }}</span>
         <h3><a href="{{ $relHref }}">{{ $item['name'] }}</a></h3>
@@ -236,3 +236,4 @@ $categoryHref = route('home').($categoryName !== '' ? '?category='.rawurlencode(
 
 <script type="application/json" id="pdData">{!! json_encode($pdData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
 @endsection
+
