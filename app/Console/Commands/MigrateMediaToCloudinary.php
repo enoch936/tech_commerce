@@ -71,6 +71,7 @@ class MigrateMediaToCloudinary extends Command
                     $payload = [$column => $new];
                     if (Schema::hasColumn($table, 'updated_at')) $payload['updated_at'] = now();
                     DB::table($table)->where('id', $row->id)->update($payload);
+                    $this->deleteLocalIfSafe($old);
                 }
                 $count++;
             }
@@ -138,17 +139,17 @@ class MigrateMediaToCloudinary extends Command
 
     private function cloudinaryEnabled(): bool
     {
-        return (string) config('services.cloudinary.cloud_name') !== ''
-            && (string) config('services.cloudinary.api_key') !== ''
-            && (string) config('services.cloudinary.api_secret') !== '';
+        return (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME')) !== ''
+            && (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY')) !== ''
+            && (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET')) !== '';
     }
 
     private function uploadToCloudinary(string $filePath, string $folder, string $publicId, string $resourceType, string $filename): ?string
     {
-        $cloud = (string) config('services.cloudinary.cloud_name');
-        $key = (string) config('services.cloudinary.api_key');
-        $secret = (string) config('services.cloudinary.api_secret');
-        $baseFolder = trim((string) config('services.cloudinary.folder', ''), '/');
+        $cloud = (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME'));
+        $key = (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY'));
+        $secret = (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET'));
+        $baseFolder = trim((string) (config('services.cloudinary.folder') ?: env('CLOUDINARY_FOLDER', 'tech_commerce')), '/');
         $folder = trim($baseFolder ? $baseFolder . '/' . $folder : $folder, '/');
         $timestamp = time();
         $paramsToSign = ['folder' => $folder, 'public_id' => $publicId, 'timestamp' => $timestamp];
@@ -175,7 +176,22 @@ class MigrateMediaToCloudinary extends Command
         $url = (string) $response->json('secure_url');
         return $url !== '' ? $url : null;
     }
+
+    private function deleteLocalIfSafe(string $url): void
+    {
+        $url = trim($url);
+        if ($url === '' || str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) return;
+        // Only delete runtime uploads, never repo assets.
+        $isRuntimeUpload = str_starts_with($url, '/storage/uploads/') || str_starts_with($url, 'storage/uploads/');
+        if (!$isRuntimeUpload) return;
+        $localPath = public_path(ltrim($url, '/'));
+        if (is_file($localPath)) {
+            @unlink($localPath);
+        }
+    }
 }
+
+
 
 
 

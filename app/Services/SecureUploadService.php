@@ -317,9 +317,9 @@ class SecureUploadService
 
     private function cloudinaryEnabled(): bool
     {
-        return (string) config('services.cloudinary.cloud_name') !== ''
-            && (string) config('services.cloudinary.api_key') !== ''
-            && (string) config('services.cloudinary.api_secret') !== '';
+        return (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME')) !== ''
+            && (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY')) !== ''
+            && (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET')) !== '';
     }
 
     /**
@@ -327,10 +327,10 @@ class SecureUploadService
      */
     private function uploadToCloudinary(string $filePath, string $folder, string $publicId, string $resourceType = 'image', ?string $filename = null): array
     {
-        $cloud = (string) config('services.cloudinary.cloud_name');
-        $key = (string) config('services.cloudinary.api_key');
-        $secret = (string) config('services.cloudinary.api_secret');
-        $baseFolder = trim((string) config('services.cloudinary.folder', ''), '/');
+        $cloud = (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME'));
+        $key = (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY'));
+        $secret = (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET'));
+        $baseFolder = trim((string) (config('services.cloudinary.folder') ?: env('CLOUDINARY_FOLDER','tech_commerce')), '/');
         $folder = trim($baseFolder ? $baseFolder.'/'.$folder : $folder, '/');
         $timestamp = time();
 
@@ -469,3 +469,4 @@ class SecureUploadService
         }
     }
 }
+

@@ -87,10 +87,10 @@ class AppServiceProvider extends ServiceProvider
                     Artisan::call('db:seed', ['--force' => true]);
                     @file_put_contents($seedMarker, now()->toDateTimeString());
                 }
-                $cloudMarker = storage_path('framework/.cloudinary_migrated_v4');
-                $cloudReady = (string) config('services.cloudinary.cloud_name') !== ''
-                    && (string) config('services.cloudinary.api_key') !== ''
-                    && (string) config('services.cloudinary.api_secret') !== '';
+                $cloudMarker = storage_path('framework/.cloudinary_migrated_v5');
+                $cloudReady = (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME')) !== ''
+                    && (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY')) !== ''
+                    && (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET')) !== '';
                 if ($cloudReady && ! is_file($cloudMarker)) {
                     $cmd = new \App\Console\Commands\MigrateMediaToCloudinary();
                     $cmd->setLaravel($this->app);
