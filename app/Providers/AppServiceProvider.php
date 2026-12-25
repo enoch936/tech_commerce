@@ -92,7 +92,10 @@ class AppServiceProvider extends ServiceProvider
                     && (string) config('services.cloudinary.api_key') !== ''
                     && (string) config('services.cloudinary.api_secret') !== '';
                 if ($cloudReady && ! is_file($cloudMarker)) {
-                    $exit = Artisan::call('media:migrate-cloudinary', ['--force' => true]);
+                    $cmd = new \App\Console\Commands\MigrateMediaToCloudinary();
+                    $cmd->setLaravel($this->app);
+                    $cmd->setOutput(new \Symfony\Component\Console\Output\NullOutput());
+                    $exit = $cmd->migrate(false);
                     if ($exit === 0) {
                         @file_put_contents($cloudMarker, now()->toDateTimeString());
                     }

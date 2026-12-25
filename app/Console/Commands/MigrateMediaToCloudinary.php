@@ -14,12 +14,17 @@ class MigrateMediaToCloudinary extends Command
 
     public function handle(): int
     {
+        $dry = false;
+        try { $dry = (bool) $this->option('dry-run'); } catch (\Throwable $e) { $dry = false; }
+        return $this->migrate($dry);
+    }
+
+    public function migrate(bool $dry = false): int
+    {
         if (!$this->cloudinaryEnabled()) {
-            $this->error('Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET.');
             return self::FAILURE;
         }
 
-        $dry = (bool) $this->option('dry-run');
         $updated = 0;
 
         $updated += $this->migrateColumn('product_images', 'url', 'uploads/products', $dry);
