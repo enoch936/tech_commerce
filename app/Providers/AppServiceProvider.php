@@ -51,7 +51,9 @@ use Illuminate\Support\Facades\Schema;
 use App\Support\ProductionConfigGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -70,6 +72,25 @@ class AppServiceProvider extends ServiceProvider
             (bool) config('app.debug', false),
             is_string(config('app.key')) ? config('app.key') : null,
         );
+
+        static $bootstrapped = false;
+        if (! $bootstrapped && ! $this->app->runningUnitTests() && (bool) config('app.auto_migrate_seed', true)) {
+            $bootstrapped = true;
+            try {
+                if (! Schema::hasTable('migrations')) {
+                    Artisan::call('migrate', ['--force' => true]);
+                } else {
+                    Artisan::call('migrate', ['--force' => true]);
+                }
+                $seedMarker = storage_path('framework/.seeded');
+                if (! is_file($seedMarker)) {
+                    Artisan::call('db:seed', ['--force' => true]);
+                    @file_put_contents($seedMarker, now()->toDateTimeString());
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Auto migrate/seed failed: '.$e->getMessage());
+            }
+        }
 
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
