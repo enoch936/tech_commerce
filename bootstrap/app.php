@@ -16,6 +16,9 @@ use Illuminate\Console\Scheduling\Schedule;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 
 return Application::configure(basePath: dirname(__DIR__))
+    ->withCommands([
+        \App\Console\Commands\MigrateMediaToCloudinary::class,
+    ])
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
