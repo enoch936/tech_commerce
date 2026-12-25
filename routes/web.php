@@ -69,31 +69,8 @@ Route::get('/', function () {
     })->values()->all();
 
     $bootstrapProducts = $productsRaw->map(function ($p) {
-        $specs = $p->attributes->pluck('value')->filter()->values()->all();
+        $specs = $p->attributes->pluck('value')->filter()->take(4)->values()->all();
         if ($specs === []) $specs = array_values(array_filter(preg_split('/\s*\|\s*/', (string) ($p->short_description ?? '')) ?: []));
-        $images = $p->images->map(fn ($img) => [
-            'url' => $img->url,
-            'alt' => $img->alt_text ?: $p->name,
-            'colour' => $img->colour_option_value_id,
-            'variant' => $img->product_variant_id,
-        ])->values()->all();
-        $colours = [];
-        foreach ($p->options as $opt) {
-            $slug = strtolower((string) ($opt->slug ?? $opt->name ?? ''));
-            if (in_array($slug, ['colour', 'color'], true)) {
-                foreach ($opt->values as $v) {
-                    $colours[] = ['id' => $v->id, 'name' => $v->value, 'hex' => $v->hex ?: '#4b4f58'];
-                }
-            }
-        }
-        $variants = $p->variants->map(fn ($v) => [
-            'id' => $v->id,
-            'name' => $v->name,
-            'price' => (float) $v->price,
-            'compare' => $v->compare_at_price !== null ? (float) $v->compare_at_price : null,
-            'stock' => (int) $v->stock_quantity,
-            'colour_option_value_id' => optional($v->optionValues->first())->id,
-        ])->values()->all();
         $taxonomy = data_get($p, 'meta.taxonomy', []);
         if (!is_array($taxonomy)) $taxonomy = [];
         $primary = optional($p->images->firstWhere('is_primary', true) ?: $p->images->first())->url ?: $p->primary_image_url ?: '/assets/img/product-placeholder.svg';
@@ -104,16 +81,11 @@ Route::get('/', function () {
             'c' => $p->category?->name ?? '',
             'p' => (float) $p->price,
             'old' => $p->compare_at_price ? (float) $p->compare_at_price : null,
-            't' => $p->icon_key ?: 'ic-all',
             's' => $specs,
             'stock' => (int) ($p->variants->sum('stock_quantity') ?: $p->stock_quantity),
             'best' => (bool) $p->is_best_seller,
             'pair' => $p->pair_product_id,
-            'order' => (int) $p->display_order,
             'img' => $primary,
-            'images' => $images,
-            'colours' => $colours,
-            'variants' => $variants,
             'taxonomy' => array_values($taxonomy),
             'type' => data_get($p->meta, 'type', ''),
         ];
@@ -283,4 +255,5 @@ Route::middleware(['auth', 'role:admin,staff', 'admin.2fa', 'throttle:admin'])->
     Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->middleware('password.confirm')->name('roles.update');
     Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('password.confirm')->name('roles.destroy');
 });
+
 

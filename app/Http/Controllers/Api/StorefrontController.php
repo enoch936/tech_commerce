@@ -269,6 +269,72 @@ class StorefrontController extends ApiController
         return $response;
     }
 
+    public function product(Product $product): JsonResponse
+    {
+        $p = $product->loadMissing([
+            'category:id,name,group_name,type_name',
+            'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('sort_order')->select('id', 'product_id', 'url', 'alt_text', 'sort_order', 'is_primary', 'colour_option_value_id', 'product_variant_id'),
+            'attributes:id,product_id,name,value,sort_order',
+            'variants:id,product_id,name,price,compare_at_price,currency,stock_quantity,is_active',
+            'variants.optionValues:id,value,hex',
+            'options.values:id,product_option_id,value,slug,hex,sort_order',
+        ]);
+
+        $specs = $p->attributes->pluck('value')->filter()->values()->all();
+        if ($specs === []) {
+            $specs = array_values(array_filter(preg_split('/\s*\|\s*/', (string) ($p->short_description ?? '')) ?: []));
+        }
+        $images = $p->images->map(fn ($img) => [
+            'url' => $img->url,
+            'alt' => $img->alt_text ?: $p->name,
+            'colour' => $img->colour_option_value_id,
+            'variant' => $img->product_variant_id,
+        ])->values()->all();
+        $colours = [];
+        foreach ($p->options as $opt) {
+            $slug = strtolower((string) ($opt->slug ?? $opt->name ?? ''));
+            if (in_array($slug, ['colour', 'color'], true)) {
+                foreach ($opt->values as $v) {
+                    $colours[] = ['id' => $v->id, 'name' => $v->value, 'hex' => $v->hex ?: '#4b4f58'];
+                }
+            }
+        }
+        $variants = $p->variants->map(fn ($v) => [
+            'id' => $v->id,
+            'name' => $v->name,
+            'price' => (float) $v->price,
+            'compare' => $v->compare_at_price !== null ? (float) $v->compare_at_price : null,
+            'stock' => (int) $v->stock_quantity,
+            'colour_option_value_id' => optional($v->optionValues->first())->id,
+        ])->values()->all();
+        $taxonomy = data_get($p, 'meta.taxonomy', []);
+        if (! is_array($taxonomy)) {
+            $taxonomy = [];
+        }
+        $primary = optional($p->images->firstWhere('is_primary', true) ?: $p->images->first())->url ?: $p->primary_image_url ?: '/assets/img/product-placeholder.svg';
+
+        return response()->json([
+            'product' => [
+                'id' => $p->id,
+                'n' => $p->name,
+                'slug' => $p->slug,
+                'c' => $p->category?->name ?? '',
+                'p' => (float) $p->price,
+                'old' => $p->compare_at_price ? (float) $p->compare_at_price : null,
+                's' => $specs,
+                'stock' => (int) ($p->variants->sum('stock_quantity') ?: $p->stock_quantity),
+                'best' => (bool) $p->is_best_seller,
+                'pair' => $p->pair_product_id,
+                'img' => $primary,
+                'images' => $images,
+                'colours' => $colours,
+                'variants' => $variants,
+                'taxonomy' => array_values($taxonomy),
+                'type' => data_get($p->meta, 'type', ''),
+            ],
+        ]);
+    }
+
     private function wishlistProductIds(Request $request): array
     {
         $user = Auth::user();

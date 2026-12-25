@@ -1,9 +1,16 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>@yield('title', 'Easy Tech store')</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<link rel="stylesheet" href="/assets/css/reference.css">
+<link rel="preload" href="/assets/css/reference.css" as="style"><link rel="stylesheet" href="/assets/css/reference.css">
+<style>
+img{max-width:100%;height:auto}
+.pic{background:#f4f5f7}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+#grid .card{content-visibility:auto;contain-intrinsic-size:280px 420px}
+.ban img,.slide img{background:#e9eaee}
+</style>
 <style>
 /* minimal compat for non-home pages using reference design tokens */
 .page-main{padding:28px 0 48px}.panel{border:1px solid var(--line);border-radius:18px;padding:20px;background:#fff}.stack{display:grid;gap:12px}
@@ -20,3 +27,4 @@ table.clean{width:100%;border-collapse:collapse}table.clean td,table.clean th{pa
 <dialog id="d"></dialog><div id="toast" role="status"></div><div id="mini" role="status"></div><nav class="dock" aria-label="Quick links"><button data-action="go-home">Home</button><button data-action="go-search">Search</button><button data-action="open-saved">Saved</button><button data-action="open-bag">Bag</button></nav>
 @stack('scripts')
 </body></html>
+

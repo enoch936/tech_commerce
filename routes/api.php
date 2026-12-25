@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
@@ -29,7 +29,8 @@ Route::middleware('throttle:search')->group(function (): void {
     Route::get('/storefront/bootstrap', [StorefrontController::class, 'bootstrap'])->name('api.storefront.bootstrap');
     Route::get('/storefront/wishlist', [StorefrontController::class, 'wishlist'])->name('api.storefront.wishlist');
     Route::get('/storefront/recent', [StorefrontController::class, 'recent'])->name('api.storefront.recent');
-    Route::get('/storefront/products/{product}/reviews', [StorefrontController::class, 'productReviews'])->name('api.storefront.reviews.index');
+    Route::get('/storefront/products/{product}', [StorefrontController::class, 'product'])->name('api.storefront.products.show');
+Route::get('/storefront/products/{product}/reviews', [StorefrontController::class, 'productReviews'])->name('api.storefront.reviews.index');
 });
 
 Route::middleware('throttle:cart')->group(function (): void {
@@ -76,3 +77,4 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
 Route::post('/webhooks/{gateway}', [WebhookController::class, 'handle'])->middleware('throttle:webhooks')->name('api.webhooks.handle');
 Route::get('/docs/openapi', [DocsController::class, 'openapi'])->name('api.docs.openapi');
+

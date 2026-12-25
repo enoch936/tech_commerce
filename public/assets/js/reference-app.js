@@ -121,7 +121,7 @@
     const low = p.stock <= 3 && p.stock > 0;
     const fav = wishlist.has(p.id);
     const tag = p.old && p.old > p.price ? `<span class="tag">Save ${money(p.old-p.price)}</span><s class="m">${money(p.old)}</s>` : (p.best ? `<span class="tag">Best seller</span>` : '');
-    return `<article class="card ${(low||fav)?'hot':''}" data-product-id="${p.id}"><div class="pic" data-action="detail" data-id="${p.id}"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div><div class="info"><span class="m">${esc(p.category)}</span>${low?`<b>Only ${p.stock} left</b>`:''}${fav?'<b>♥ Your favourite</b>':''}${tag}<b>${esc(p.name)}</b><span class="m">${esc((p.specs||[]).slice(0,3).join(', '))}</span><b>${money(p.price)}</b><span class="m">${p.stock} in stock</span><progress max="20" value="${p.stock}" aria-label="Stock level"></progress><div class="row"><button class="heart ${fav?'on':''}" aria-label="Save" data-action="like" data-id="${p.id}">♥</button><button data-action="detail" data-id="${p.id}">Details</button><button aria-label="Compare" data-action="compare" data-id="${p.id}">⇄</button><button class="pri" aria-label="Add to bag" data-action="add" data-id="${p.id}">+</button></div></div></article>`;
+    return `<article class="card ${(low||fav)?'hot':''}" data-product-id="${p.id}"><div class="pic" data-action="detail" data-id="${p.id}"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async" fetchpriority="low" width="700" height="525"></div><div class="info"><span class="m">${esc(p.category)}</span>${low?`<b>Only ${p.stock} left</b>`:''}${fav?'<b>♥ Your favourite</b>':''}${tag}<b>${esc(p.name)}</b><span class="m">${esc((p.specs||[]).slice(0,3).join(', '))}</span><b>${money(p.price)}</b><span class="m">${p.stock} in stock</span><progress max="20" value="${p.stock}" aria-label="Stock level"></progress><div class="row"><button class="heart ${fav?'on':''}" aria-label="Save" data-action="like" data-id="${p.id}">♥</button><button data-action="detail" data-id="${p.id}">Details</button><button aria-label="Compare" data-action="compare" data-id="${p.id}">⇄</button><button class="pri" aria-label="Add to bag" data-action="add" data-id="${p.id}">+</button></div></div></article>`;
   }
 
   function renderGrid(){
@@ -268,8 +268,30 @@
     return imgs;
   }
 
+  async function ensureProductDetail(productId){
+    const p = byId.get(Number(productId));
+    if (!p) return null;
+    if (p._detailLoaded) return p;
+    try {
+      const res = await api(`/api/storefront/products/${productId}`);
+      if (res && res.product) {
+        const full = normalizeProduct(res.product);
+        full._detailLoaded = true;
+        // preserve any known fields
+        Object.assign(p, full, {images: full.images.length ? full.images : p.images, colours: full.colours, variants: full.variants});
+        byId.set(p.id, p);
+      } else {
+        p._detailLoaded = true;
+      }
+    } catch {
+      // keep slim data; detail can still render basics
+      p._detailLoaded = true;
+    }
+    return p;
+  }
+
   async function openDetail(productId, colourIdx=0, view=0, qty=1){
-    const p = byId.get(Number(productId)); if(!p) return;
+    const p = await ensureProductDetail(productId); if(!p) return;
     activeDetail = {id:p.id,_colourIdx:colourIdx,_view:view,_qty:qty};
     recent = [p.id, ...recent.filter(x=>x!==p.id)].slice(0,8);
     renderRecent();
@@ -284,7 +306,7 @@
     const reviews = await api(`/api/storefront/products/${p.id}/reviews`).then(r=>r.reviews||[]).catch(()=>[]);
     const rel = products.filter(x=>x.id!==p.id && x.category===p.category).slice(0,3);
     const pair = p.pair ? byId.get(Number(p.pair)) : null;
-    showDialog(`<h2 style="margin-top:0">${esc(p.name)}</h2><div class="two"><div><div class="pic">${img ? `<img src="${esc(img.url)}" alt="${esc(img.alt||p.name)}">` : ''}</div><div class="row" style="margin:8px 0">${['Front','Angle','Close up'].map((v,k)=>`<button class="${k===Math.min(view,2)?'on':''}" data-action="detail-view" data-id="${p.id}" data-colour="${colourIdx}" data-view="${k}" data-qty="${qty}">${v}</button>`).join('')}</div><label class="m">Use your own photo<input type="file" accept="image/*" data-action="upload-photo" data-id="${p.id}"></label></div>
+    showDialog(`<h2 style="margin-top:0">${esc(p.name)}</h2><div class="two"><div><div class="pic">${img ? `<img src="${esc(img.url)}" alt="${esc(img.alt||p.name)}" decoding="async" width="700" height="525" style="width:100%;height:auto;aspect-ratio:4/3;object-fit:cover">` : ''}</div><div class="row" style="margin:8px 0">${['Front','Angle','Close up'].map((v,k)=>`<button class="${k===Math.min(view,2)?'on':''}" data-action="detail-view" data-id="${p.id}" data-colour="${colourIdx}" data-view="${k}" data-qty="${qty}">${v}</button>`).join('')}</div><label class="m">Use your own photo<input type="file" accept="image/*" data-action="upload-photo" data-id="${p.id}"></label></div>
     <div class="form"><h3>${money(price)}</h3>${compare&&compare>price?`<p class="m"><s>${money(compare)}</s> <span class="tag">Save ${money(compare-price)}</span></p>`:''}<div class="m">${inStock ? 'In stock' : 'Out of stock'}</div>${p.colours.length?`<div class="cl">Colour: ${esc(colour?.name||'')}</div><div class="row cl">${p.colours.map((c,k)=>`<button class="sw ${k===colourIdx?'on':''}" style="background:${esc(c.hex||'#777')}" aria-label="${esc(c.name)}" data-action="detail-colour" data-id="${p.id}" data-colour="${k}" data-qty="${qty}"></button>`).join('')}</div>`:''}
     <div class="row"><button data-action="detail-qty" data-id="${p.id}" data-colour="${colourIdx}" data-view="${view}" data-qty="${Math.max(1,qty-1)}">−</button><b>${qty}</b><button data-action="detail-qty" data-id="${p.id}" data-colour="${colourIdx}" data-view="${view}" data-qty="${qty+1}">+</button><button class="pri" data-action="detail-add" data-id="${p.id}" data-variant="${variant?.id||''}" data-qty="${qty}" ${!inStock?'disabled':''}>Add to bag</button><button class="heart ${wishlist.has(p.id)?'on':''}" data-action="like" data-id="${p.id}" aria-label="Save">♥</button></div>
     <table>${(p.specs||[]).map((s,k)=>`<tr><td class="m">Spec ${k+1}</td><td>${esc(s)}</td></tr>`).join('') || `<tr><td class="m">Category</td><td>${esc(p.category)}</td></tr>`}</table><p><b>Delivery:</b> 1–3 days in Addis Ababa.<br><b>Returns:</b> 7 days.</p></div></div>
