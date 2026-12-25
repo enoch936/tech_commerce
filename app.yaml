@@ -1,0 +1,34 @@
+kind: wasmer.io/App.v0
+name: tech_commerce
+app_id: da_nVEIoteUzob6
+owner: enoch3696
+package: .
+env:
+  PHPIX_PHP_THREADS: '4'
+jobs:
+- name: after_deploy
+  trigger: post-deployment
+  action:
+    execute:
+      command: after_deploy
+enableDatabase: true
+enable_email: true
+annotations:
+  anybuild.run/config:
+    commands:
+      build: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts --ignore-platform-req=php && npm ci && npm run build
+      install: 'true'
+      start: php -S 0.0.0.0:8080 -t public
+    composer_enable: true
+    name: out
+    node_package_manager: npm
+    npm_version: '11'
+    php_framework: laravel
+    php_public_dir: public
+    phpix: true
+    node_build_command: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts --ignore-platform-req=php && npm ci && npm run build
+    node_install_inputs:
+    - package.json
+  anybuild.run/provider: laravel
+  anybuild.run/version: 0.35.0
+  wasmer.io/version: 7.6.0
