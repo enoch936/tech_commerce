@@ -87,13 +87,15 @@ class AppServiceProvider extends ServiceProvider
                     Artisan::call('db:seed', ['--force' => true]);
                     @file_put_contents($seedMarker, now()->toDateTimeString());
                 }
-                $cloudMarker = storage_path('framework/.cloudinary_migrated');
+                $cloudMarker = storage_path('framework/.cloudinary_migrated_v2');
                 $cloudReady = (string) config('services.cloudinary.cloud_name') !== ''
                     && (string) config('services.cloudinary.api_key') !== ''
                     && (string) config('services.cloudinary.api_secret') !== '';
                 if ($cloudReady && ! is_file($cloudMarker)) {
-                    Artisan::call(\App\Console\Commands\MigrateMediaToCloudinary::class, ['--force' => true]);
-                    @file_put_contents($cloudMarker, now()->toDateTimeString());
+                    $exit = Artisan::call(\App\Console\Commands\MigrateMediaToCloudinary::class, ['--force' => true]);
+                    if ($exit === 0) {
+                        @file_put_contents($cloudMarker, now()->toDateTimeString());
+                    }
                 }
             } catch (\Throwable $e) {
                 Log::warning('Auto migrate/seed failed: '.$e->getMessage());

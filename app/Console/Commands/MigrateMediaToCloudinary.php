@@ -34,7 +34,7 @@ class MigrateMediaToCloudinary extends Command
         $updated += $this->migrateHomepageSections($dry);
 
         $this->info(($dry ? 'Would update ' : 'Updated ') . $updated . ' media references.');
-        return self::SUCCESS;
+        return $updated >= 0 ? self::SUCCESS : self::FAILURE;
     }
 
     private function migrateColumn(string $table, string $column, string $folder, bool $dry): int
@@ -48,7 +48,9 @@ class MigrateMediaToCloudinary extends Command
                 if ($new === null || $new === $old) continue;
                 $this->line("{$table}#{$row->id}.{$column} -> cloudinary");
                 if (!$dry) {
-                    DB::table($table)->where('id', $row->id)->update([$column => $new, 'updated_at' => now()]);
+                    $payload = [$column => $new];
+                    if (Schema::hasColumn($table, 'updated_at')) $payload['updated_at'] = now();
+                    DB::table($table)->where('id', $row->id)->update($payload);
                 }
                 $count++;
             }
@@ -83,7 +85,9 @@ class MigrateMediaToCloudinary extends Command
                 }
             }
             if ($changed && !$dry) {
-                DB::table('homepage_sections')->where('id', $row->id)->update(['content' => json_encode($decoded), 'updated_at' => now()]);
+                $payload = ['content' => json_encode($decoded)];
+                if (Schema::hasColumn('homepage_sections', 'updated_at')) $payload['updated_at'] = now();
+                DB::table('homepage_sections')->where('id', $row->id)->update($payload);
             }
         }
         return $count;
