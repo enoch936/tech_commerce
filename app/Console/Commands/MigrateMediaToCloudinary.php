@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 class MigrateMediaToCloudinary extends Command
@@ -22,36 +23,50 @@ class MigrateMediaToCloudinary extends Command
     public function migrate(bool $dry = false): int
     {
         if (!$this->cloudinaryEnabled()) {
+            Log::warning('Cloudinary media migration skipped: missing config.');
             return self::FAILURE;
         }
 
         $updated = 0;
+        $failed = 0;
 
-        $updated += $this->migrateColumn('product_images', 'url', 'uploads/products', $dry);
-        $updated += $this->migrateColumn('products', 'primary_image_url', 'uploads/products', $dry);
-        $updated += $this->migrateColumn('categories', 'image_path', 'uploads/categories', $dry);
-        $updated += $this->migrateColumn('categories', 'thumb_path', 'uploads/categories', $dry);
-        $updated += $this->migrateColumn('brands', 'logo_path', 'uploads/brands', $dry);
-        $updated += $this->migrateColumn('banners', 'image_url', 'uploads/banners', $dry);
-        $updated += $this->migrateColumn('banners', 'mobile_image_url', 'uploads/banners', $dry);
-        $updated += $this->migrateColumn('review_images', 'url', 'uploads/reviews', $dry);
-        $updated += $this->migrateColumn('customer_product_photos', 'url', 'uploads/customer-photos', $dry);
-        $updated += $this->migrateHomepageSections($dry);
+        foreach ([
+            ['product_images', 'url', 'uploads/products'],
+            ['products', 'primary_image_url', 'uploads/products'],
+            ['categories', 'image_path', 'uploads/categories'],
+            ['categories', 'thumb_path', 'uploads/categories'],
+            ['brands', 'logo_path', 'uploads/brands'],
+            ['banners', 'image_url', 'uploads/banners'],
+            ['banners', 'mobile_image_url', 'uploads/banners'],
+            ['review_images', 'url', 'uploads/reviews'],
+            ['customer_product_photos', 'url', 'uploads/customer-photos'],
+        ] as [$table, $column, $folder]) {
+            $res = $this->migrateColumn($table, $column, $folder, $dry);
+            $updated += $res['updated'];
+            $failed += $res['failed'];
+        }
+        $res = $this->migrateHomepageSections($dry);
+        $updated += $res['updated'];
+        $failed += $res['failed'];
 
-        $this->info(($dry ? 'Would update ' : 'Updated ') . $updated . ' media references.');
-        return $updated >= 0 ? self::SUCCESS : self::FAILURE;
+        $msg = ($dry ? 'Would update ' : 'Updated ') . $updated . ' media references. Failed: '.$failed.'.';
+        Log::info($msg);
+        try { $this->info($msg); } catch (\Throwable $e) {}
+
+        return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 
-    private function migrateColumn(string $table, string $column, string $folder, bool $dry): int
+    private function migrateColumn(string $table, string $column, string $folder, bool $dry): array
     {
-        if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) return 0;
-        $count = 0;
-        DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count) {
+        if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) return ['updated'=>0,'failed'=>0];
+        $count = 0; $failed = 0;
+        DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count, &$failed) {
             foreach ($rows as $row) {
                 $old = (string) $row->{$column};
+                if (trim($old) === '' || str_starts_with($old, 'http://') || str_starts_with($old, 'https://')) continue;
                 $new = $this->uploadIfLocal($old, $folder);
-                if ($new === null || $new === $old) continue;
-                $this->line("{$table}#{$row->id}.{$column} -> cloudinary");
+                if ($new === null || $new === $old) { $failed++; continue; }
+                try { $this->line("{$table}#{$row->id}.{$column} -> cloudinary"); } catch (\Throwable $e) {}
                 if (!$dry) {
                     $payload = [$column => $new];
                     if (Schema::hasColumn($table, 'updated_at')) $payload['updated_at'] = now();
@@ -60,13 +75,13 @@ class MigrateMediaToCloudinary extends Command
                 $count++;
             }
         });
-        return $count;
+        return ['updated'=>$count,'failed'=>$failed];
     }
 
-    private function migrateHomepageSections(bool $dry): int
+    private function migrateHomepageSections(bool $dry): array
     {
-        if (!Schema::hasTable('homepage_sections')) return 0;
-        $count = 0;
+        if (!Schema::hasTable('homepage_sections')) return ['updated'=>0,'failed'=>0];
+        $count = 0; $failed = 0;
         $rows = DB::table('homepage_sections')->get();
         foreach ($rows as $row) {
             $content = $row->content;
@@ -79,12 +94,16 @@ class MigrateMediaToCloudinary extends Command
                     if (!is_array($item)) continue;
                     $lastIdx = count($item) - 1;
                     if ($lastIdx >= 0 && is_string($item[$lastIdx])) {
-                        $new = $this->uploadIfLocal($item[$lastIdx], 'uploads/homepage');
+                        $old = $item[$lastIdx];
+                        if (trim($old) === '' || str_starts_with($old, 'http://') || str_starts_with($old, 'https://')) continue;
+                        $new = $this->uploadIfLocal($old, 'uploads/homepage');
                         if ($new !== null && $new !== $item[$lastIdx]) {
                             $decoded[$key][$i][$lastIdx] = $new;
                             $changed = true;
                             $count++;
-                            $this->line("homepage_sections#{$row->id} {$key}[{$i}] -> cloudinary");
+                            try { $this->line("homepage_sections#{$row->id} {$key}[{$i}] -> cloudinary"); } catch (\Throwable $e) {}
+                        } else {
+                            $failed++;
                         }
                     }
                 }
@@ -95,7 +114,7 @@ class MigrateMediaToCloudinary extends Command
                 DB::table('homepage_sections')->where('id', $row->id)->update($payload);
             }
         }
-        return $count;
+        return ['updated'=>$count,'failed'=>$failed];
     }
 
     private function uploadIfLocal(string $url, string $folder): ?string
@@ -148,10 +167,15 @@ class MigrateMediaToCloudinary extends Command
             ]);
 
         if (!$response->successful()) {
-            $this->warn('Cloudinary upload failed for ' . $filename . ': ' . (string) data_get($response->json(), 'error.message', 'unknown error'));
+            $msg = 'Cloudinary upload failed for ' . $filename . ': ' . (string) data_get($response->json(), 'error.message', 'unknown error');
+            Log::warning($msg);
+            try { $this->warn($msg); } catch (\Throwable $e) {}
             return null;
         }
         $url = (string) $response->json('secure_url');
         return $url !== '' ? $url : null;
     }
 }
+
+
+

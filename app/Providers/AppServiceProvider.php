@@ -87,7 +87,7 @@ class AppServiceProvider extends ServiceProvider
                     Artisan::call('db:seed', ['--force' => true]);
                     @file_put_contents($seedMarker, now()->toDateTimeString());
                 }
-                $cloudMarker = storage_path('framework/.cloudinary_migrated_v2');
+                $cloudMarker = storage_path('framework/.cloudinary_migrated_v3');
                 $cloudReady = (string) config('services.cloudinary.cloud_name') !== ''
                     && (string) config('services.cloudinary.api_key') !== ''
                     && (string) config('services.cloudinary.api_secret') !== '';
