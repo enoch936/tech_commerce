@@ -3,6 +3,7 @@
 use App\Exceptions\ImageProcessingUnavailableException;
 use App\Exceptions\InvalidUploadException;
 use App\Http\Middleware\EnsureAdminTwoFactor;
+use App\Http\Middleware\EnsureIntegrationToken;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureSessionActive;
 use App\Http\Middleware\SecurityHeaders;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'admin.2fa' => EnsureAdminTwoFactor::class,
             'abilities' => CheckAbilities::class,
+            'integration.token' => EnsureIntegrationToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

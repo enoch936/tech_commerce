@@ -27,7 +27,7 @@ Route::middleware('throttle:search')->group(function (): void {
     Route::get('/catalog/categories', [CatalogController::class, 'categories'])->name('api.catalog.categories');
 });
 
-Route::prefix('/integration/v1')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
+Route::prefix('/integration/v1')->middleware(['auth:sanctum', 'integration.token', 'throttle:60,1'])->group(function (): void {
     Route::get('/categories', [IntegrationProductController::class, 'categories'])->middleware('abilities:catalog:read')->name('api.integration.categories.index');
     Route::get('/products', [IntegrationProductController::class, 'index'])->middleware('abilities:catalog:read')->name('api.integration.products.index');
     Route::get('/products/{product}', [IntegrationProductController::class, 'show'])->middleware('abilities:catalog:read')->name('api.integration.products.show');

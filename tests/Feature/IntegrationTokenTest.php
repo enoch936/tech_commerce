@@ -40,7 +40,8 @@ class IntegrationTokenTest extends TestCase
 
     public function test_read_only_token_can_read_products_but_cannot_write(): void
     {
-        $user = $this->customer();
+        config(['auth.require_admin_2fa' => false]);
+        $user = $this->admin();
         $category = $this->category();
         $token = $user->createToken('integration:read-only:catalog', ['catalog:read']);
         $headers = ['Authorization' => 'Bearer '.$token->plainTextToken];
@@ -56,7 +57,8 @@ class IntegrationTokenTest extends TestCase
 
     public function test_read_write_token_can_create_and_update_a_product(): void
     {
-        $user = $this->customer();
+        config(['auth.require_admin_2fa' => false]);
+        $user = $this->admin();
         $category = $this->category();
         $token = $user->createToken('integration:storefront:catalog', ['catalog:read', 'catalog:write']);
         $headers = ['Authorization' => 'Bearer '.$token->plainTextToken];
@@ -83,5 +85,15 @@ class IntegrationTokenTest extends TestCase
             'price' => 1400,
             'is_active' => true,
         ])->assertOk()->assertJsonPath('data.price', 1400);
+    }
+
+    public function test_regular_customer_api_token_cannot_access_platform_endpoints(): void
+    {
+        $customer = $this->customer();
+        $token = $customer->createToken('api');
+        $headers = ['Authorization' => 'Bearer '.$token->plainTextToken];
+
+        $this->withHeaders($headers)->getJson('/api/integration/v1/categories')->assertForbidden();
+        $this->withHeaders($headers)->getJson('/api/integration/v1/products')->assertForbidden();
     }
 }
