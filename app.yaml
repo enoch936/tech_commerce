@@ -10,7 +10,7 @@ jobs:
   trigger: post-deployment
   action:
     execute:
-      command: after_deploy
+      command: php artisan migrate --force && php artisan db:seed --force
 enableDatabase: true
 enable_email: true
 annotations:
@@ -18,7 +18,7 @@ annotations:
     commands:
       build: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts --ignore-platform-req=php && npm ci && npm run build
       install: 'true'
-      start: php artisan migrate --force && php artisan db:seed --force && php -S 0.0.0.0:8080 -t public
+      start: php -S 0.0.0.0:8080 -t public
     composer_enable: true
     name: out
     node_package_manager: npm
