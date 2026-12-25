@@ -29,7 +29,7 @@ class CatalogRepository
             ->withCount('verifiedReviews')
             ->withAvg('verifiedReviews', 'rating')
             ->with(['attributes' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')])
-            ->where('is_active', 1);
+            ->when(! filter_var($filters['include_inactive'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $q): Builder => $q->where('is_active', 1));
 
         $query->when($filters['featured'] ?? null, fn (Builder $q): Builder => $q->where('is_featured', 1));
         $query->when($filters['category_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('category_id', (int) $id));

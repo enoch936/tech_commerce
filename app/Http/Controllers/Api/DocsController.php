@@ -43,6 +43,15 @@ class DocsController extends ApiController
                 '/catalog/products' => ['get' => ['summary' => 'Product listing', 'responses' => ['200' => ['description' => 'OK']]]],
                 '/catalog/products/{product}' => ['get' => ['summary' => 'Product detail', 'responses' => ['200' => ['description' => 'OK'], '404' => ['description' => 'Not found']]]],
                 '/catalog/categories' => ['get' => ['summary' => 'Categories', 'responses' => ['200' => ['description' => 'OK']]]],
+                '/integration/v1/categories' => ['get' => ['summary' => 'Categories for a connected platform (catalog:read)', 'responses' => ['200' => ['description' => 'OK']]]],
+                '/integration/v1/products' => [
+                    'get' => ['summary' => 'List products with a catalog:read token', 'responses' => ['200' => ['description' => 'OK']]],
+                    'post' => ['summary' => 'Create a product with a catalog:write token', 'responses' => ['201' => ['description' => 'Created']]],
+                ],
+                '/integration/v1/products/{product}' => [
+                    'get' => ['summary' => 'Read one product with a catalog:read token', 'responses' => ['200' => ['description' => 'OK']]],
+                    'patch' => ['summary' => 'Update a product with a catalog:write token', 'responses' => ['200' => ['description' => 'OK']]],
+                ],
                 '/cart' => ['get' => ['summary' => 'Cart', 'responses' => ['200' => ['description' => 'OK']]]],
                 '/cart/items' => ['post' => ['summary' => 'Add cart item', 'responses' => ['201' => ['description' => 'Created']]]],
                 '/cart/items/{cartItem}' => [

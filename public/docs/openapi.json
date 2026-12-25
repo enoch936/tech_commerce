@@ -19,6 +19,7 @@
   "tags": [
     {"name": "Auth", "description": "Sanctum authentication"},
     {"name": "Catalog", "description": "Products and categories"},
+    {"name": "Integration", "description": "Scoped platform catalog access. Generate read or read/write tokens in the admin API tokens page."},
     {"name": "Cart", "description": "Active cart management"},
     {"name": "Checkout", "description": "Quotes and order creation"},
     {"name": "Orders", "description": "Customer orders"},
@@ -156,6 +157,66 @@
           "200": {"description": "Product", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Product"}}}},
           "404": {"$ref": "#/components/responses/NotFound"}
         }
+      }
+    },
+    "/integration/v1/categories": {
+      "get": {
+        "tags": ["Integration"],
+        "summary": "List categories for a connected platform",
+        "description": "Requires a platform token with the catalog:read ability.",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Categories", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Category"}}}}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Token does not have catalog:read access"}
+        }
+      }
+    },
+    "/integration/v1/products": {
+      "get": {
+        "tags": ["Integration"],
+        "summary": "List active and draft products for a connected platform",
+        "description": "Requires catalog:read. Supports category_id, brand_id, search, sort, in_stock, min_price, max_price and per_page query parameters.",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Paginated products", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}, "meta": {"$ref": "#/components/schemas/PaginationMeta"}}}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Token does not have catalog:read access"}
+        }
+      },
+      "post": {
+        "tags": ["Integration"],
+        "summary": "Create a product draft",
+        "description": "Requires catalog:write. Products are drafts by default. Image paths must be local /storage or /assets paths.",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["category_id", "name", "price"], "properties": {"category_id": {"type": "integer"}, "brand_id": {"type": ["integer", "null"]}, "name": {"type": "string", "maxLength": 255}, "slug": {"type": "string"}, "sku": {"type": "string"}, "short_description": {"type": "string"}, "description": {"type": "string"}, "price": {"type": "number", "minimum": 0}, "compare_at_price": {"type": ["number", "null"]}, "currency": {"$ref": "#/components/schemas/Currency"}, "stock_quantity": {"type": "integer", "minimum": 0}, "low_stock_threshold": {"type": "integer", "minimum": 0}, "primary_image_url": {"type": "string", "pattern": "^/(storage|assets)/"}, "is_active": {"type": "boolean"}, "is_featured": {"type": "boolean"}}}}}
+        },
+        "responses": {
+          "201": {"description": "Created product", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"$ref": "#/components/schemas/Product"}}}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Token does not have catalog:write access"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/integration/v1/products/{product}": {
+      "parameters": [{"name": "product", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Product slug"}],
+      "get": {
+        "tags": ["Integration"],
+        "summary": "Read one product",
+        "description": "Requires catalog:read.",
+        "security": [{"bearerAuth": []}],
+        "responses": {"200": {"description": "Product", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"$ref": "#/components/schemas/Product"}}}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"description": "Token does not have catalog:read access"}, "404": {"$ref": "#/components/responses/NotFound"}}
+      },
+      "patch": {
+        "tags": ["Integration"],
+        "summary": "Update a product",
+        "description": "Requires catalog:write. Send one or more product fields.",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "minProperties": 1, "properties": {"category_id": {"type": "integer"}, "brand_id": {"type": ["integer", "null"]}, "name": {"type": "string"}, "slug": {"type": "string"}, "sku": {"type": "string"}, "short_description": {"type": ["string", "null"]}, "description": {"type": ["string", "null"]}, "price": {"type": "number", "minimum": 0}, "compare_at_price": {"type": ["number", "null"]}, "currency": {"$ref": "#/components/schemas/Currency"}, "stock_quantity": {"type": "integer", "minimum": 0}, "low_stock_threshold": {"type": "integer", "minimum": 0}, "primary_image_url": {"type": ["string", "null"]}, "is_active": {"type": "boolean"}, "is_featured": {"type": "boolean"}}}}}},
+        "responses": {"200": {"description": "Updated product", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"$ref": "#/components/schemas/Product"}}}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"description": "Token does not have catalog:write access"}, "422": {"$ref": "#/components/responses/ValidationError"}}
       }
     },
     "/cart": {

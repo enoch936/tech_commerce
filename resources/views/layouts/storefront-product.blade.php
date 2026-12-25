@@ -32,6 +32,7 @@ $etConfig = [
 </main>
 
 @include('home.partials.footer')
+@include('home.partials.bottom-nav')
 <div class="layer side" id="lBag"><div class="bagpanel" role="dialog" aria-label="Your bag">
   <div class="bp-head"><h3>Your bag</h3><button class="x" style="position:static" data-close aria-label="Close">×</button></div>
   <div class="bp-rows" id="bagRows"></div><div class="bp-foot" id="bagFoot"></div>

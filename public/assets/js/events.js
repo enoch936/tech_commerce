@@ -133,6 +133,10 @@ document.addEventListener("click", e => {
     fetchProducts();
     return;
   }
+  if (t.closest("[data-open-search]")) {
+    document.getElementById("mobileSearchBtn")?.click();
+    return;
+  }
   if (t.closest("#toggleFilters")) {
     const button = t.closest("#toggleFilters");
     const panel = $("filtersPanel");

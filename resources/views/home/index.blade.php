@@ -15,4 +15,5 @@
 
 @include('home.partials.footer')
 @include('home.partials.layers')
+@include('home.partials.bottom-nav')
 @endsection

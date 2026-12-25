@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\DocsController;
+use App\Http\Controllers\Api\IntegrationProductController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\WebhookController;
@@ -24,6 +25,14 @@ Route::middleware('throttle:search')->group(function (): void {
     Route::get('/catalog/products', [CatalogController::class, 'products'])->name('api.catalog.products');
     Route::get('/catalog/products/{product:slug}', [CatalogController::class, 'show'])->name('api.catalog.products.show');
     Route::get('/catalog/categories', [CatalogController::class, 'categories'])->name('api.catalog.categories');
+});
+
+Route::prefix('/integration/v1')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
+    Route::get('/categories', [IntegrationProductController::class, 'categories'])->middleware('abilities:catalog:read')->name('api.integration.categories.index');
+    Route::get('/products', [IntegrationProductController::class, 'index'])->middleware('abilities:catalog:read')->name('api.integration.products.index');
+    Route::get('/products/{product}', [IntegrationProductController::class, 'show'])->middleware('abilities:catalog:read')->name('api.integration.products.show');
+    Route::post('/products', [IntegrationProductController::class, 'store'])->middleware('abilities:catalog:write')->name('api.integration.products.store');
+    Route::patch('/products/{product}', [IntegrationProductController::class, 'update'])->middleware('abilities:catalog:write')->name('api.integration.products.update');
 });
 
 Route::middleware('throttle:cart')->group(function (): void {

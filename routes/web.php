@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\DeliveryZoneController;
 use App\Http\Controllers\Admin\FinanceController;
 use App\Http\Controllers\Admin\HomepageSectionController;
 use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\IntegrationTokenController;
 use App\Http\Controllers\Admin\LiveController;
 use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\OrderController;
@@ -91,6 +92,12 @@ Route::middleware(['auth', 'role:admin,staff', 'admin.2fa', 'throttle:admin'])->
     Route::post('security/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:two-factor')->name('two-factor.confirm');
     Route::post('security/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('password.confirm')->name('two-factor.recovery');
     Route::post('security/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
+
+    Route::middleware('role:admin')->group(function (): void {
+        Route::get('api-tokens', [IntegrationTokenController::class, 'index'])->name('api-tokens.index');
+        Route::post('api-tokens', [IntegrationTokenController::class, 'store'])->name('api-tokens.store');
+        Route::delete('api-tokens/{token}', [IntegrationTokenController::class, 'destroy'])->whereNumber('token')->name('api-tokens.destroy');
+    });
 
     Route::get('products/export/csv', [ProductController::class, 'exportCsv'])->name('products.export');
     Route::post('products/import/csv', [ProductController::class, 'importCsv'])->name('products.import');

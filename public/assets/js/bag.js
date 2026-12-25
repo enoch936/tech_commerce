@@ -100,7 +100,9 @@ function drawBag() {
   const rowsEl = $("bagRows");
   const footEl = $("bagFoot");
   const mobileCount = $("mobileBagN");
+  const bottomCount = $("bottomBagN");
   if (mobileCount) mobileCount.textContent = String(cart.item_count);
+  if (bottomCount) bottomCount.textContent = String(cart.item_count);
   if (!countEl || !rowsEl || !footEl) return;
 
   countEl.textContent = String(cart.item_count);

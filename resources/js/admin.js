@@ -1054,3 +1054,26 @@ window.easyTechToast = function easyTechToast(type, message, title = '') {
 };
 
 Alpine.start();
+
+document.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copy-token]');
+    if (!button) return;
+    const token = document.getElementById(button.dataset.copyToken);
+    if (!token) return;
+    try {
+        await navigator.clipboard.writeText(token.textContent.trim());
+        button.textContent = 'Copied';
+        window.setTimeout(() => { button.textContent = 'Copy token'; }, 1800);
+    } catch {
+        const range = document.createRange();
+        range.selectNodeContents(token);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        button.textContent = 'Select and copy';
+    }
+});
+
+document.addEventListener('submit', (event) => {
+    const form = event.target.closest('form[data-confirm]');
+    if (form && !window.confirm(form.dataset.confirm || 'Continue?')) event.preventDefault();
+});

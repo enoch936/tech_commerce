@@ -33,7 +33,7 @@
     $catalogActive = request()->routeIs('admin.products.*', 'admin.categories.*', 'admin.brands.*', 'admin.inventory.*', 'admin.reviews.*');
     $salesActive = request()->routeIs('admin.orders.*', 'admin.finance.*', 'admin.reports.*', 'admin.coupons.*', 'admin.promotions.*', 'admin.delivery-zones.*');
     $contentActive = request()->routeIs('admin.banners.*', 'admin.homepage-sections.*', 'admin.pages.*', 'admin.messages.*');
-    $systemActive = request()->routeIs('admin.users.*', 'admin.roles.*', 'admin.audit.*', 'admin.two-factor.*', 'admin.settings.*');
+    $systemActive = request()->routeIs('admin.users.*', 'admin.roles.*', 'admin.audit.*', 'admin.two-factor.*', 'admin.settings.*', 'admin.api-tokens.*');
 
     $adminPageTitle = trim($__env->yieldContent('heading', 'Administration'));
     $adminRouteName = (string) request()->route()?->getName();
@@ -201,6 +201,9 @@
                             <x-nav-link :href="route('admin.roles.index')" label="Roles" icon="key" :count="$adminLiveInitial['counts']['roles']" count-key="roles" :active="request()->routeIs('admin.roles.*')" />
                             <x-nav-link :href="route('admin.audit.index')" label="Audit & security" icon="shield-check" :active="request()->routeIs('admin.audit.*', 'admin.two-factor.*')" />
                             <x-nav-link :href="route('admin.settings.index')" label="Settings" icon="cog-6-tooth" :active="request()->routeIs('admin.settings.*')" />
+                            @if (auth()->user()?->hasRole('admin'))
+                                <x-nav-link :href="route('admin.api-tokens.index')" label="API tokens" icon="key" :active="request()->routeIs('admin.api-tokens.*')" />
+                            @endif
                         </div>
                     </div>
                 </div>
