@@ -79,12 +79,20 @@ class CartService
         }
 
         $variantId = data_get($data, 'product_variant_id') ? (int) data_get($data, 'product_variant_id') : null;
+        $variant = null;
 
         if ($variantId !== null) {
             $variant = $this->catalog->productVariant($variantId);
 
             if (! $variant || (int) data_get($variant, 'product_id', 0) !== $productId) {
                 throw new CheckoutException('The selected variant does not belong to this product.');
+            }
+        } else {
+            $variants = collect($product['variants'] ?? []);
+            if ($variants->isNotEmpty()) {
+                $default = $variants->firstWhere('stock', fn ($s) => (int) $s > 0) ?? $variants->first();
+                $variantId = (int) data_get($default, 'id', 0) ?: null;
+                $variant = $variantId ? $this->catalog->productVariant($variantId) : null;
             }
         }
 
@@ -95,8 +103,8 @@ class CartService
 
         $this->inventory->assertAvailable($productId, $variantId, $target);
 
-        $unitPrice = $variantId !== null
-            ? round((float) ($this->catalog->productVariant($variantId)['price'] ?? data_get($product, 'price', 0)), 2)
+        $unitPrice = $variant
+            ? round((float) (data_get($variant, 'price') ?: data_get($product, 'price', 0)), 2)
             : round((float) data_get($product, 'price', 0), 2);
         $currency = data_get($product, 'currency') ?: $this->catalog->currency();
 

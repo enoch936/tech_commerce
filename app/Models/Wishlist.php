@@ -13,6 +13,7 @@ class Wishlist extends Model
 
     protected $fillable = [
         'user_id',
+        'session_id',
         'name',
         'is_default',
     ];

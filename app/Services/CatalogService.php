@@ -65,7 +65,10 @@ class CatalogService
             'name' => (string) data_get($category, 'name', ''),
             'slug' => (string) data_get($category, 'slug', ''),
             'description' => data_get($category, 'description'),
-            'image' => data_get($category, 'image_path'),
+            'image' => data_get($category, 'image_path') ?: data_get($category, 'thumb_path'),
+            'group_name' => data_get($category, 'group_name'),
+            'type_name' => data_get($category, 'type_name'),
+            'icon_key' => data_get($category, 'icon_key'),
         ])->all();
     }
 
@@ -122,6 +125,11 @@ class CatalogService
             'is_active' => (bool) data_get($product, 'is_active', true),
             'is_in_stock' => (bool) data_get($product, 'is_in_stock', true),
             'is_featured' => (bool) data_get($product, 'is_featured', false),
+            'is_best_seller' => (bool) data_get($product, 'is_best_seller', false),
+            'pair_product_id' => data_get($product, 'pair_product_id'),
+            'display_order' => (int) data_get($product, 'display_order', 0),
+            'icon_key' => data_get($product, 'icon_key'),
+            'taxonomy' => data_get($product, 'meta.taxonomy', []),
             'category' => $category ? [
                 'id' => (int) data_get($category, 'id', 0),
                 'name' => (string) data_get($category, 'name', ''),

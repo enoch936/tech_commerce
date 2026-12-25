@@ -2,64 +2,30 @@
 <html lang="{{ app()->getLocale() === 'am' ? 'am' : 'en' }}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>@yield('title', 'Easy Tech')</title>
-<link rel="preload" href="/assets/fonts/inter-tight-700.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="/assets/fonts/instrument-sans-400.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="/assets/css/easytech.css">
-<link rel="stylesheet" href="/assets/css/pages.css">
+<link rel="stylesheet" href="/assets/css/reference.css">
+<style>
+.page-main{padding:28px 0 56px}.panel{border:1px solid var(--line);border-radius:18px;padding:20px;background:#fff}.stack{display:grid;gap:12px}
+.muted,.m{color:var(--mut);font-size:13px}.field{display:grid;gap:6px;margin-bottom:10px}.field label{font-size:13px;font-weight:600}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.alert{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#fafafa;margin-bottom:12px}.alert.err{border-color:#f1caca;background:#fff7f7}.alert.ok{border-color:#cde7d8;background:#f5fbf7}
+table.clean{width:100%;border-collapse:collapse}table.clean td,table.clean th{padding:10px 0;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:top}
+.page-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.page-card{border:1px solid var(--line);border-radius:18px;padding:20px;background:#fff}
+.auth-wrap{max-width:520px;margin:0 auto}.form-stack{display:grid;gap:12px}
+</style>
 @stack('head')
 </head>
-<body class="et-page-shell{{ !empty($layoutAnnouncement) ? ' has-announce' : '' }}">
-@include('home.partials.announce')
-<header class="bar solid" id="bar"><div class="wrap">
-  <a class="brand" href="{{ route('home') }}" aria-label="Easy Tech home"><i>E</i>Easy Tech</a>
-  <nav class="links" aria-label="Main">
-    <a class="nav-item" href="{{ route('home') }}" aria-label="Home">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
-      <span>Home</span>
-    </a>
-    <a class="nav-item" href="{{ route('home') }}#shop" aria-label="Shop">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
-      <span>Shop</span>
-    </a>
-    <a class="nav-item" href="{{ route('orders.track') }}" aria-label="Track order">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      <span>Track order</span>
-    </a>
-  </nav>
-  <div class="bar-r">
-    @guest
-      <a class="icon-link" href="{{ route('login') }}" aria-label="Sign in">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
-        <span class="icon-label">Sign in</span>
-      </a>
-    @else
-      @if(auth()->user()->hasRole('admin') || auth()->user()->hasRole('staff'))
-        <a class="icon-link" href="{{ route('admin.dashboard') }}" aria-label="Dashboard"><span class="icon-label">Dashboard</span></a>
-      @endif
-      <a class="icon-link" href="{{ route('orders.index') }}" aria-label="My orders">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></svg>
-        <span class="icon-label">My orders</span>
-      </a>
-      <form method="POST" action="{{ route('logout') }}" style="display:inline">@csrf<button class="icon-link" type="submit" aria-label="Sign out">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>
-        <span class="icon-label">Sign out</span>
-      </button></form>
-    @endguest
-  </div>
-</div></header>
-
-<main class="et-page-main">
-  <div class="wrap">
-    @yield('content')
-  </div>
-</main>
-
-@include('home.partials.footer')
-<script src="/assets/js/auth-pages.js" nonce="{{ $cspNonce ?? '' }}"></script>
+<body>
+<div class="ann">{{ $layoutAnnouncement ?? \App\Models\StoreSetting::query()->where('key','store.announcement')->value('value') ?? 'Free delivery in Addis on orders over 5,000 ETB' }}</div>
+<header><div class="w"><b><a href="{{ route('home') }}" style="color:inherit">Easy Tech</a></b><nav><a href="{{ route('home') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home</a><a href="{{ route('home') }}#shop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6zM9 8a3 3 0 016 0"/></svg>Shop</a><a href="{{ route('orders.track') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Track</a><a href="{{ route('home') }}#services"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 005 5l-9 9-4-4 9-9z"/></svg>Services</a></nav><details class="dd" id="dd"><summary>Account ▾</summary><div>@auth<a class="btn-link" style="width:100%;margin-bottom:6px" href="{{ route('account.index') }}">My account</a><a class="btn-link" style="width:100%;margin-bottom:6px" href="{{ route('orders.index') }}">My orders</a><form method="POST" action="{{ route('logout') }}">@csrf<button style="width:100%">Sign out</button></form>@else<a class="btn-link" style="width:100%;margin-bottom:6px" href="{{ route('login') }}">Sign in</a><a class="btn-link" style="width:100%" href="{{ route('register') }}">Create account</a>@endauth</div></details><a class="btn-link" href="{{ route('home') }}#shop" style="background:#fff;color:#111">Shop</a></div></header>
+<main class="page-main"><div class="w">
+@if(session('success'))<div class="alert ok">{{ session('success') }}</div>@endif
+@if($errors->any())<div class="alert err"><ul style="margin:0;padding-left:18px">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+@yield('content')
+</div></main>
+<footer class="ft"><div class="rb"></div><div class="w cols"><div class="from-b"><h2>Easy Tech</h2><p>Your supermarket in Addis Ababa: food, drinks, Habesha wear, home, electronics and more.</p></div><div class="from-t"><h3>Shop</h3><a href="{{ route('home') }}#shop">All products</a><a href="{{ route('home') }}#services">Services</a></div><div class="from-b"><h3>Help</h3><a href="{{ route('orders.track') }}">Track my order</a><a href="{{ route('contact.show') }}">Contact</a></div><div class="from-t"><h3>Account</h3>@auth<a href="{{ route('orders.index') }}">My orders</a><a href="{{ route('account.index') }}">My account</a>@else<a href="{{ route('login') }}">Sign in</a><a href="{{ route('register') }}">Create account</a>@endauth</div></div><div class="big">EASY TECH</div></footer>
 @stack('scripts')
 </body>
 </html>

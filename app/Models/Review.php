@@ -23,6 +23,8 @@ class Review extends Model
         'is_approved',
         'is_verified_purchase',
         'approved_at',
+        'admin_reply',
+        'replied_at',
     ];
 
     protected function casts(): array
@@ -32,6 +34,7 @@ class Review extends Model
             'is_approved' => 'boolean',
             'is_verified_purchase' => 'boolean',
             'approved_at' => 'datetime',
+            'replied_at' => 'datetime',
         ];
     }
 

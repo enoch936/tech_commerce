@@ -33,7 +33,68 @@ use App\Http\Controllers\Storefront\ProductController as StorefrontProductContro
 use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => response()->file(public_path('easy-tech-preview.html')))->name('home');
+Route::get('/', function (\App\Services\CatalogService $catalog) {
+    $config = \App\Models\HomepageSection::query()->where('key', 'reference_config')->value('content') ?: [];
+    $productsRaw = \App\Models\Product::query()
+        ->with(['category', 'images' => fn($q) => $q->orderByDesc('is_primary')->orderBy('sort_order'), 'attributes', 'variants'])
+        ->where('is_active', true)
+        ->orderBy('display_order')
+        ->get();
+
+    $products = $productsRaw->map(function ($p) {
+        $specs = $p->attributes->pluck('value')->filter()->take(4)->implode(' | ');
+        if ($specs === '') $specs = $p->short_description ?: '';
+        $img = optional($p->images->firstWhere('is_primary', true) ?: $p->images->first())->url ?: $p->primary_image_url ?: '/assets/img/product-placeholder.svg';
+        $stock = (int) ($p->variants->sum('stock_quantity') ?: $p->stock_quantity);
+        return [
+            'id' => $p->id,
+            'name' => $p->name,
+            'slug' => $p->slug,
+            'category' => $p->category?->name ?? '',
+            'price' => (float) $p->price,
+            'compare_at_price' => $p->compare_at_price ? (float) $p->compare_at_price : null,
+            'is_best_seller' => (bool) $p->is_best_seller,
+            'stock' => $stock,
+            'image' => $img,
+            'specs' => $specs,
+        ];
+    })->values()->all();
+
+    $maxPrice = max(150000, (int) ceil(max(array_column($products, 'price') ?: [150000]) / 1000) * 1000);
+    $brands = \App\Models\Brand::query()->where('is_active', true)->orderBy('name')->get(['id','name'])->map(fn($b)=>['id'=>$b->id,'name'=>$b->name])->all();
+    $services = \App\Models\Service::query()->where('is_active', true)->orderBy('sort_order')->get();
+    $slides = collect($config['slides'] ?? [])->map(fn($s)=>['bg'=>$s[0]??'#111','fg'=>$s[1]??'#fff','title'=>$s[2]??'','copy'=>$s[3]??'','cat'=>$s[4]??'All','image'=>$s[5]??''])->all();
+    $banners = collect($config['banners'] ?? [])->map(fn($b)=>['cat'=>$b[0]??'','label'=>$b[1]??'','target'=>$b[2]??'All','accent'=>$b[3]??'#2457ff','image'=>$b[4]??''])->all();
+    $strip = collect($config['strip'] ?? [])->map(fn($s)=>['emoji'=>$s[0]??'','label'=>$s[1]??'','value'=>$s[2]??'All','image'=>$s[3]??''])->all();
+    $store = [
+        'address' => \App\Models\StoreSetting::query()->where('key','store.address')->value('value'),
+        'phone' => \App\Models\StoreSetting::query()->where('key','store.phone')->value('value'),
+        'email' => \App\Models\StoreSetting::query()->where('key','store.email')->value('value'),
+    ];
+    $announcement = \App\Models\StoreSetting::query()->where('key','store.announcement')->value('value') ?: 'Free delivery in Addis on orders over 5,000 ETB';
+
+    $laneRows = [[], []];
+    $emojiMap = ['Groceries'=>'🌾','Drinks'=>'🥤','Bakery and dairy'=>'🍞','Coffee and spices'=>'☕','Traditional clothing'=>'👗','Home'=>'🏠','Baby'=>'🍼','Health and care'=>'🧴','School and office'=>'🎒','Clothing'=>'👕','Beauty'=>'💄','Laptops'=>'💻','Gaming'=>'🎮','Monitors'=>'🖥️','Audio'=>'🎧','Accessories'=>'⌨️','Storage'=>'💾'];
+    foreach ($productsRaw as $idx => $p) {
+        $cat = $p->category?->name ?? '';
+        $emoji = $emojiMap[$cat] ?? '🛍️';
+        if ($idx >= 15) { // new items / visual strip like reference
+            $laneRows[$idx % 2][] = ['id'=>$p->id,'name'=>$p->name,'emoji'=>$emoji];
+        }
+    }
+    // fallback if no new items
+    if (empty($laneRows[0]) && empty($laneRows[1])) {
+        foreach ($productsRaw->take(12) as $i => $p) { $cat=$p->category?->name ?? ''; $laneRows[$i%2][]=['id'=>$p->id,'name'=>$p->name,'emoji'=>$emojiMap[$cat]??'🛍️']; }
+    }
+
+    $bootstrap = [
+        'currency' => 'ETB',
+        'maxPrice' => $maxPrice,
+        'config' => $config,
+    ];
+
+    return view('storefront.reference', compact('products','maxPrice','brands','services','slides','banners','strip','store','announcement','laneRows','bootstrap'));
+})->name('home');
 Route::get('/products/{slug}', [StorefrontProductController::class, 'show'])->name('products.show');
 Route::get('/locale/{locale}', function (string $locale) {
     $locale = in_array($locale, ['en', 'am'], true) ? $locale : 'en';

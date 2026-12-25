@@ -19,6 +19,10 @@ class Category extends Model
         'slug',
         'description',
         'image_path',
+        'group_name',
+        'type_name',
+        'icon_key',
+        'thumb_path',
         'is_active',
         'sort_order',
     ];

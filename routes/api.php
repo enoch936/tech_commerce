@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\DocsController;
 use App\Http\Controllers\Api\IntegrationProductController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\StorefrontController;
 use App\Http\Controllers\Api\WebhookController;
 use App\Http\Controllers\Auth\AuthController;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,18 @@ Route::middleware('throttle:search')->group(function (): void {
     Route::get('/catalog/products', [CatalogController::class, 'products'])->name('api.catalog.products');
     Route::get('/catalog/products/{product:slug}', [CatalogController::class, 'show'])->name('api.catalog.products.show');
     Route::get('/catalog/categories', [CatalogController::class, 'categories'])->name('api.catalog.categories');
+    Route::get('/storefront/bootstrap', [StorefrontController::class, 'bootstrap'])->name('api.storefront.bootstrap');
+    Route::get('/storefront/wishlist', [StorefrontController::class, 'wishlist'])->name('api.storefront.wishlist');
+    Route::get('/storefront/recent', [StorefrontController::class, 'recent'])->name('api.storefront.recent');
+    Route::get('/storefront/products/{product}/reviews', [StorefrontController::class, 'productReviews'])->name('api.storefront.reviews.index');
+});
+
+Route::middleware('throttle:cart')->group(function (): void {
+    Route::post('/storefront/wishlist/toggle', [StorefrontController::class, 'toggleWishlist'])->name('api.storefront.wishlist.toggle');
+    Route::post('/storefront/recent', [StorefrontController::class, 'recordView'])->name('api.storefront.recent.store');
+    Route::post('/storefront/service-requests', [StorefrontController::class, 'serviceRequest'])->middleware('throttle:contact')->name('api.storefront.service-requests.store');
+    Route::post('/storefront/reviews', [StorefrontController::class, 'review'])->name('api.storefront.reviews.store');
+    Route::post('/storefront/products/{product}/customer-photo', [StorefrontController::class, 'uploadCustomerPhoto'])->name('api.storefront.customer-photo.store');
 });
 
 Route::prefix('/integration/v1')->middleware(['auth:sanctum', 'integration.token', 'throttle:60,1'])->group(function (): void {
