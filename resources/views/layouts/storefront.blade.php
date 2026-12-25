@@ -10,6 +10,7 @@
 <link rel="preload" href="/assets/fonts/instrument-sans-400.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" as="image" href="/assets/img/easytech-hero.webp" type="image/webp">
 <link rel="stylesheet" href="/assets/css/easytech.css">
+<link rel="stylesheet" href="/assets/css/reference-theme.css">
 @php
 $etConfig = [
     'currency' => $currency ?? 'ETB',
