@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\BannerController;
@@ -33,10 +33,18 @@ use App\Http\Controllers\Storefront\ProductController as StorefrontProductContro
 use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function (\App\Services\CatalogService $catalog) {
+Route::get('/', function () {
     $config = \App\Models\HomepageSection::query()->where('key', 'reference_config')->value('content') ?: [];
+    $settings = \App\Models\StoreSetting::query()->whereIn('key', ['store.address','store.phone','store.email','store.announcement'])->pluck('value', 'key');
     $productsRaw = \App\Models\Product::query()
-        ->with(['category', 'images' => fn($q) => $q->orderByDesc('is_primary')->orderBy('sort_order'), 'attributes', 'variants'])
+        ->with([
+            'category:id,name,group_name,type_name',
+            'images' => fn($q) => $q->orderByDesc('is_primary')->orderBy('sort_order')->select('id','product_id','url','alt_text','sort_order','is_primary','colour_option_value_id','product_variant_id'),
+            'attributes:id,product_id,name,value,sort_order',
+            'variants:id,product_id,name,price,compare_at_price,currency,stock_quantity,is_active',
+            'variants.optionValues:id,value,hex',
+            'options.values:id,product_option_id,value,slug,hex,sort_order',
+        ])
         ->where('is_active', true)
         ->orderBy('display_order')
         ->get();
@@ -60,6 +68,57 @@ Route::get('/', function (\App\Services\CatalogService $catalog) {
         ];
     })->values()->all();
 
+    $bootstrapProducts = $productsRaw->map(function ($p) {
+        $specs = $p->attributes->pluck('value')->filter()->values()->all();
+        if ($specs === []) $specs = array_values(array_filter(preg_split('/\s*\|\s*/', (string) ($p->short_description ?? '')) ?: []));
+        $images = $p->images->map(fn ($img) => [
+            'url' => $img->url,
+            'alt' => $img->alt_text ?: $p->name,
+            'colour' => $img->colour_option_value_id,
+            'variant' => $img->product_variant_id,
+        ])->values()->all();
+        $colours = [];
+        foreach ($p->options as $opt) {
+            $slug = strtolower((string) ($opt->slug ?? $opt->name ?? ''));
+            if (in_array($slug, ['colour', 'color'], true)) {
+                foreach ($opt->values as $v) {
+                    $colours[] = ['id' => $v->id, 'name' => $v->value, 'hex' => $v->hex ?: '#4b4f58'];
+                }
+            }
+        }
+        $variants = $p->variants->map(fn ($v) => [
+            'id' => $v->id,
+            'name' => $v->name,
+            'price' => (float) $v->price,
+            'compare' => $v->compare_at_price !== null ? (float) $v->compare_at_price : null,
+            'stock' => (int) $v->stock_quantity,
+            'colour_option_value_id' => optional($v->optionValues->first())->id,
+        ])->values()->all();
+        $taxonomy = data_get($p, 'meta.taxonomy', []);
+        if (!is_array($taxonomy)) $taxonomy = [];
+        $primary = optional($p->images->firstWhere('is_primary', true) ?: $p->images->first())->url ?: $p->primary_image_url ?: '/assets/img/product-placeholder.svg';
+        return [
+            'id' => $p->id,
+            'n' => $p->name,
+            'slug' => $p->slug,
+            'c' => $p->category?->name ?? '',
+            'p' => (float) $p->price,
+            'old' => $p->compare_at_price ? (float) $p->compare_at_price : null,
+            't' => $p->icon_key ?: 'ic-all',
+            's' => $specs,
+            'stock' => (int) ($p->variants->sum('stock_quantity') ?: $p->stock_quantity),
+            'best' => (bool) $p->is_best_seller,
+            'pair' => $p->pair_product_id,
+            'order' => (int) $p->display_order,
+            'img' => $primary,
+            'images' => $images,
+            'colours' => $colours,
+            'variants' => $variants,
+            'taxonomy' => array_values($taxonomy),
+            'type' => data_get($p->meta, 'type', ''),
+        ];
+    })->values()->all();
+
     $maxPrice = max(150000, (int) ceil(max(array_column($products, 'price') ?: [150000]) / 1000) * 1000);
     $brands = \App\Models\Brand::query()->where('is_active', true)->orderBy('name')->get(['id','name'])->map(fn($b)=>['id'=>$b->id,'name'=>$b->name])->all();
     $services = \App\Models\Service::query()->where('is_active', true)->orderBy('sort_order')->get();
@@ -67,22 +126,21 @@ Route::get('/', function (\App\Services\CatalogService $catalog) {
     $banners = collect($config['banners'] ?? [])->map(fn($b)=>['cat'=>$b[0]??'','label'=>$b[1]??'','target'=>$b[2]??'All','accent'=>$b[3]??'#2457ff','image'=>$b[4]??''])->all();
     $strip = collect($config['strip'] ?? [])->map(fn($s)=>['emoji'=>$s[0]??'','label'=>$s[1]??'','value'=>$s[2]??'All','image'=>$s[3]??''])->all();
     $store = [
-        'address' => \App\Models\StoreSetting::query()->where('key','store.address')->value('value'),
-        'phone' => \App\Models\StoreSetting::query()->where('key','store.phone')->value('value'),
-        'email' => \App\Models\StoreSetting::query()->where('key','store.email')->value('value'),
+        'address' => $settings['store.address'] ?? '',
+        'phone' => $settings['store.phone'] ?? '',
+        'email' => $settings['store.email'] ?? '',
     ];
-    $announcement = \App\Models\StoreSetting::query()->where('key','store.announcement')->value('value') ?: 'Free delivery in Addis on orders over 5,000 ETB';
+    $announcement = $settings['store.announcement'] ?? 'Free delivery in Addis on orders over 5,000 ETB';
 
     $laneRows = [[], []];
     $emojiMap = ['Groceries'=>'🌾','Drinks'=>'🥤','Bakery and dairy'=>'🍞','Coffee and spices'=>'☕','Traditional clothing'=>'👗','Home'=>'🏠','Baby'=>'🍼','Health and care'=>'🧴','School and office'=>'🎒','Clothing'=>'👕','Beauty'=>'💄','Laptops'=>'💻','Gaming'=>'🎮','Monitors'=>'🖥️','Audio'=>'🎧','Accessories'=>'⌨️','Storage'=>'💾'];
     foreach ($productsRaw as $idx => $p) {
         $cat = $p->category?->name ?? '';
         $emoji = $emojiMap[$cat] ?? '🛍️';
-        if ($idx >= 15) { // new items / visual strip like reference
+        if ($idx >= 15) {
             $laneRows[$idx % 2][] = ['id'=>$p->id,'name'=>$p->name,'emoji'=>$emoji];
         }
     }
-    // fallback if no new items
     if (empty($laneRows[0]) && empty($laneRows[1])) {
         foreach ($productsRaw->take(12) as $i => $p) { $cat=$p->category?->name ?? ''; $laneRows[$i%2][]=['id'=>$p->id,'name'=>$p->name,'emoji'=>$emojiMap[$cat]??'🛍️']; }
     }
@@ -91,6 +149,9 @@ Route::get('/', function (\App\Services\CatalogService $catalog) {
         'currency' => 'ETB',
         'maxPrice' => $maxPrice,
         'config' => $config,
+        'products' => $bootstrapProducts,
+        'wishlist' => [],
+        'recent' => [],
     ];
 
     return view('storefront.reference', compact('products','maxPrice','brands','services','slides','banners','strip','store','announcement','laneRows','bootstrap'));
@@ -222,3 +283,4 @@ Route::middleware(['auth', 'role:admin,staff', 'admin.2fa', 'throttle:admin'])->
     Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->middleware('password.confirm')->name('roles.update');
     Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('password.confirm')->name('roles.destroy');
 });
+

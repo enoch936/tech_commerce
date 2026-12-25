@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const $ = (id) => document.getElementById(id);
   const qs = (s, el=document) => el.querySelector(s);
   const qsa = (s, el=document) => [...el.querySelectorAll(s)];
@@ -442,20 +442,20 @@
     menu.innerHTML = ['All', ...groups].map(c=>`<button data-action="shop-category" data-category="${esc(c)}">${esc(c)}</button>`).join('');
   }
 
+  function hydrateFromInline(){
+    if (Array.isArray(boot.products) && boot.products.length) {
+      hydrateFromBootstrap(boot);
+      return true;
+    }
+    return false;
+  }
+
   async function init(){
     bindEvents();
+    hydrateFromInline();
     buildDropdown();
     buildTree();
-    try {
-      const live = await api('/api/storefront/bootstrap');
-      hydrateFromBootstrap(live);
-      buildDropdown();
-      buildTree();
-    } catch {
-      // fall back to server-rendered content only
-      const inline = boot;
-      if (inline && Array.isArray(inline.products)) hydrateFromBootstrap(inline);
-    }
+
     if (!products.length) {
       // Build from SSR cards as minimal fallback
       qsa('#grid [data-product-id]').forEach(cardEl => {
@@ -468,15 +468,20 @@
         }
       });
     }
+
     const max = boot.maxPrice || 150000;
     const maxEl = $('max'); if (maxEl) { maxEl.max = String(max); if (!maxEl.value || Number(maxEl.value) < max) maxEl.value = String(max); }
-    renderGrid();
+    const mv = $('mv'); if(mv) mv.textContent = money(Number(maxEl?.value||max));
+    // Keep SSR grid for first paint; only re-render when filters are used.
     renderRecent();
-    await refreshCart();
     initHero();
     initReveal();
     if (window.matchMedia('(max-width:700px)').matches) { const fb=$('toggleFilters'); if(fb && fb.getAttribute('aria-expanded')==='true') fb.click(); }
+
+    // Defer non-critical network work.
+    setTimeout(() => { refreshCart().catch(()=>{}); }, 50);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+

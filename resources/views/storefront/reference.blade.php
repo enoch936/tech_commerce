@@ -1,4 +1,4 @@
-@extends('layouts.reference')
+﻿@extends('layouts.reference')
 
 @section('title', 'Easy Tech store')
 
@@ -19,13 +19,13 @@
 </div></section>
 <section class="hero" id="hero"><div class="slides" id="slides">
 @foreach($slides as $i => $s)
-  <div class="slide" style="background:{{ $s['bg'] }};color:{{ $s['fg'] }}"><div><h1>{{ $s['title'] }}</h1><p>{{ $s['copy'] }}</p><button data-action="shop-category" data-category="{{ $s['cat'] }}" style="color:#111">Shop now</button></div><img src="{{ $s['image'] }}" alt="{{ $s['title'] }}" style="width:min(420px,70vw);aspect-ratio:4/3;object-fit:cover;border-radius:20px"></div>
+  <div class="slide" style="background:{{ $s['bg'] }};color:{{ $s['fg'] }}"><div><h1>{{ $s['title'] }}</h1><p>{{ $s['copy'] }}</p><button data-action="shop-category" data-category="{{ $s['cat'] }}" style="color:#111">Shop now</button></div><img src="{{ $s['image'] }}" alt="{{ $s['title'] }}" loading="{{ $i === 0 ? 'eager' : 'lazy' }}" decoding="async" style="width:min(420px,70vw);aspect-ratio:4/3;object-fit:cover;border-radius:20px"></div>
 @endforeach
 </div><button class="arr l" aria-label="Previous" data-action="hero-prev">‹</button><button class="arr r" aria-label="Next" data-action="hero-next">›</button></section><div class="rb"></div>
 <div class="w">
 <div class="ban" id="ban">
 @foreach($banners as $b)
-  <button style="--a:{{ $b['accent'] }};background:{{ $b['accent'] }}" data-action="shop-category" data-category="{{ $b['target'] }}"><b>{{ $b['label'] }}</b><img src="{{ $b['image'] }}" alt="{{ $b['label'] }}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px"><span>Shop {{ strtolower($b['cat']) }}</span></button>
+  <button style="--a:{{ $b['accent'] }};background:{{ $b['accent'] }}" data-action="shop-category" data-category="{{ $b['target'] }}"><b>{{ $b['label'] }}</b><img src="{{ $b['image'] }}" alt="{{ $b['label'] }}" loading="lazy" decoding="async" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px"><span>Shop {{ strtolower($b['cat']) }}</span></button>
 @endforeach
 </div>
 <h2 id="shop">Shop</h2>
@@ -47,7 +47,7 @@
     <div class="grid" id="grid">
       @foreach($products as $p)
       <article class="card {{ ($p['stock'] <= 3 || $p['is_best_seller']) ? 'hot' : '' }}" data-product-id="{{ $p['id'] }}" data-category="{{ $p['category'] }}">
-        <div class="pic" data-action="detail" data-id="{{ $p['id'] }}"><img src="{{ $p['image'] }}" alt="{{ $p['name'] }}" loading="lazy"></div>
+        <div class="pic" data-action="detail" data-id="{{ $p['id'] }}"><img src="{{ $p['image'] }}" alt="{{ $p['name'] }}" loading="lazy" decoding="async"></div>
         <div class="info">
           <span class="m">{{ $p['category'] }}</span>
           @if($p['stock'] <= 3 && $p['stock'] > 0)<b>Only {{ $p['stock'] }} left</b>@endif
@@ -81,3 +81,4 @@
 @push('scripts')
 <script src="/assets/js/reference-app.js" nonce="{{ $cspNonce ?? '' }}" defer></script>
 @endpush
+
