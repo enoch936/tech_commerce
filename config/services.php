@@ -15,6 +15,14 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'cloudinary' => [
+        'cloud_name' => env('CLOUDINARY_CLOUD_NAME'),
+        'api_key' => env('CLOUDINARY_API_KEY'),
+        'api_secret' => env('CLOUDINARY_API_SECRET'),
+        'folder' => env('CLOUDINARY_FOLDER', 'tech_commerce'),
+        'secure' => env('CLOUDINARY_SECURE', true),
+    ],
+
     'payments' => [
         'default' => env('PAYMENT_DEFAULT_GATEWAY', 'sandbox'),
         'sandbox_ui' => env('PAYMENT_SANDBOX_UI'),

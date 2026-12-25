@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 class SecureUploadService
 {
     public const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+    public const MAX_FILE_BYTES = 100 * 1024 * 1024; // 100 MB for videos/files
 
     private const MAX_REDIRECTS = 3;
 
@@ -23,10 +24,6 @@ class SecureUploadService
     ];
 
     /**
-     * Validates an uploaded image by content, strips metadata via GD re-encode,
-     * saves random UUID main file + thumbnail/card/detail resized variants (+ WebP copies),
-     * and enforces non-executable storage.
-     *
      * @return array{path: string, url: string, mime: string, size: int, width: int, height: int, variants: array<string, string>}
      */
     public function storeImage(UploadedFile $file, string $directory = 'uploads/products', int $maxBytes = self::MAX_BYTES): array
@@ -44,14 +41,43 @@ class SecureUploadService
     }
 
     /**
-     * SSRF-safe fetch of a remote image URL.
-     * - Allows only http/https schemes without credentials.
-     * - Resolves DNS and blocks private, loopback, link-local, multicast, and reserved IPs.
-     * - Follows at most 3 redirects, re-validating every hop.
-     * - Enforces timeout and maximum byte size, then runs content validation + GD re-encode.
+     * Store a generic file (video/document/other) to Cloudinary when configured, otherwise local public disk.
      *
-     * @return array{path: string, url: string, mime: string, size: int, width: int, height: int, variants: array<string, string>}
+     * @return array{path:string,url:string,mime:string,size:int}
      */
+    public function storeFile(UploadedFile $file, string $directory = 'uploads/files', int $maxBytes = self::MAX_FILE_BYTES): array
+    {
+        if (! $file->isValid()) {
+            throw new InvalidUploadException('The uploaded file is invalid.');
+        }
+        $realPath = $file->getRealPath();
+        if (! is_string($realPath) || ! is_file($realPath)) {
+            throw new InvalidUploadException('Unable to inspect uploaded file.');
+        }
+        $size = (int) filesize($realPath);
+        if ($size <= 0 || $size > $maxBytes) {
+            throw new InvalidUploadException('File exceeds the maximum allowed size.');
+        }
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string) $finfo->file($realPath));
+        $safeDir = $this->safeDirectory($directory);
+        $name = Str::uuid()->toString();
+        $ext = pathinfo((string) $file->getClientOriginalName(), PATHINFO_EXTENSION);
+        $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $ext ?: 'bin') ?: 'bin');
+        $filename = $name.'.'.$ext;
+
+        if ($this->cloudinaryEnabled()) {
+            $resourceType = str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'image/') ? 'image' : 'raw');
+            $uploaded = $this->uploadToCloudinary($realPath, $safeDir, $name, $resourceType, $filename);
+            return ['path' => $uploaded['public_id'], 'url' => $uploaded['secure_url'], 'mime' => $mime, 'size' => $size];
+        }
+
+        $disk = Storage::disk('public');
+        $path = $safeDir.'/'.$filename;
+        $disk->put($path, file_get_contents($realPath) ?: '');
+        return ['path' => $path, 'url' => '/storage/'.$path, 'mime' => $mime, 'size' => $size];
+    }
+
     public function storeImageFromUrl(string $url, string $directory = 'uploads/products', int $maxBytes = self::MAX_BYTES): array
     {
         $currentUrl = trim($url);
@@ -128,9 +154,6 @@ class SecureUploadService
         }
     }
 
-    /**
-     * Validates a target URL against SSRF (scheme, userinfo, DNS resolution to public IP only).
-     */
     public function assertSafeExternalUrl(string $url): void
     {
         if ($url === '' || strlen($url) > 2048 || ! filter_var($url, FILTER_VALIDATE_URL)) {
@@ -219,42 +242,63 @@ class SecureUploadService
         }
 
         $source = $this->decodeImage($realPath, $detectedMime);
-        $safeDir = trim(preg_replace('/[^a-zA-Z0-9\/_-]/', '', $directory) ?: 'uploads/products', '/');
+        $safeDir = $this->safeDirectory($directory);
         $uuid = Str::uuid()->toString();
         $ext = self::ALLOWED_MIME_MAP[$detectedMime];
-        $disk = Storage::disk('public');
-        $this->ensureHtaccessGuard($disk);
 
         $variants = [];
 
         try {
             $mainBytes = $this->encodeImage($source, $detectedMime);
-            $relativePath = "{$safeDir}/{$uuid}.{$ext}";
-            $disk->put($relativePath, $mainBytes);
 
-            foreach (['thumb' => 320, 'card' => 720, 'detail' => 1280] as $label => $maxWidth) {
-                if ($width > $maxWidth) {
-                    $newWidth = $maxWidth;
-                    $newHeight = max(1, (int) round($height * ($maxWidth / $width)));
-                    $canvas = imagecreatetruecolor($newWidth, $newHeight);
-                    if ($canvas !== false) {
-                        imagealphablending($canvas, false);
-                        imagesavealpha($canvas, true);
-                        imagecopyresampled($canvas, $source, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
-                        $variantBytes = $this->encodeImage($canvas, $detectedMime);
-                        imagedestroy($canvas);
-                        $variantPath = "{$safeDir}/{$uuid}-{$label}.{$ext}";
-                        $disk->put($variantPath, $variantBytes);
-                        $variants[$label] = '/storage/'.$variantPath;
+            if ($this->cloudinaryEnabled()) {
+                $tmpMain = $this->tempFile($mainBytes, $ext);
+                try {
+                    $uploaded = $this->uploadToCloudinary($tmpMain, $safeDir, $uuid, 'image', $uuid.'.'.$ext);
+                } finally {
+                    @unlink($tmpMain);
+                }
+                $mainUrl = $uploaded['secure_url'];
+                $relativePath = $uploaded['public_id'];
+
+                // Cloudinary can transform on-the-fly; provide variant URLs for compatibility.
+                $variants = [
+                    'thumb' => $this->cloudinaryTransformUrl($mainUrl, 'c_limit,w_320,q_auto,f_auto'),
+                    'card' => $this->cloudinaryTransformUrl($mainUrl, 'c_limit,w_720,q_auto,f_auto'),
+                    'detail' => $this->cloudinaryTransformUrl($mainUrl, 'c_limit,w_1280,q_auto,f_auto'),
+                    'webp' => $this->cloudinaryTransformUrl($mainUrl, 'c_limit,w_1280,q_auto,f_webp'),
+                ];
+            } else {
+                $disk = Storage::disk('public');
+                $this->ensureHtaccessGuard($disk);
+                $relativePath = "{$safeDir}/{$uuid}.{$ext}";
+                $disk->put($relativePath, $mainBytes);
+
+                foreach (['thumb' => 320, 'card' => 720, 'detail' => 1280] as $label => $maxWidth) {
+                    if ($width > $maxWidth) {
+                        $newWidth = $maxWidth;
+                        $newHeight = max(1, (int) round($height * ($maxWidth / $width)));
+                        $canvas = imagecreatetruecolor($newWidth, $newHeight);
+                        if ($canvas !== false) {
+                            imagealphablending($canvas, false);
+                            imagesavealpha($canvas, true);
+                            imagecopyresampled($canvas, $source, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+                            $variantBytes = $this->encodeImage($canvas, $detectedMime);
+                            imagedestroy($canvas);
+                            $variantPath = "{$safeDir}/{$uuid}-{$label}.{$ext}";
+                            $disk->put($variantPath, $variantBytes);
+                            $variants[$label] = '/storage/'.$variantPath;
+                        }
                     }
                 }
-            }
 
-            if (function_exists('imagewebp') && $detectedMime !== 'image/webp') {
-                $webpBytes = $this->encodeImage($source, 'image/webp');
-                $webpPath = "{$safeDir}/{$uuid}.webp";
-                $disk->put($webpPath, $webpBytes);
-                $variants['webp'] = '/storage/'.$webpPath;
+                if (function_exists('imagewebp') && $detectedMime !== 'image/webp') {
+                    $webpBytes = $this->encodeImage($source, 'image/webp');
+                    $webpPath = "{$safeDir}/{$uuid}.webp";
+                    $disk->put($webpPath, $webpBytes);
+                    $variants['webp'] = '/storage/'.$webpPath;
+                }
+                $mainUrl = '/storage/'.$relativePath;
             }
         } finally {
             imagedestroy($source);
@@ -262,13 +306,90 @@ class SecureUploadService
 
         return [
             'path' => $relativePath,
-            'url' => '/storage/'.$relativePath,
+            'url' => $mainUrl,
             'mime' => $detectedMime,
             'size' => strlen($mainBytes),
             'width' => $width,
             'height' => $height,
             'variants' => $variants,
         ];
+    }
+
+    private function cloudinaryEnabled(): bool
+    {
+        return (string) config('services.cloudinary.cloud_name') !== ''
+            && (string) config('services.cloudinary.api_key') !== ''
+            && (string) config('services.cloudinary.api_secret') !== '';
+    }
+
+    /**
+     * @return array{secure_url:string,public_id:string}
+     */
+    private function uploadToCloudinary(string $filePath, string $folder, string $publicId, string $resourceType = 'image', ?string $filename = null): array
+    {
+        $cloud = (string) config('services.cloudinary.cloud_name');
+        $key = (string) config('services.cloudinary.api_key');
+        $secret = (string) config('services.cloudinary.api_secret');
+        $baseFolder = trim((string) config('services.cloudinary.folder', ''), '/');
+        $folder = trim($baseFolder ? $baseFolder.'/'.$folder : $folder, '/');
+        $timestamp = time();
+
+        $paramsToSign = [
+            'folder' => $folder,
+            'public_id' => $publicId,
+            'timestamp' => $timestamp,
+        ];
+        ksort($paramsToSign);
+        $signatureBase = collect($paramsToSign)->map(fn ($v, $k) => $k.'='.$v)->implode('&');
+        $signature = sha1($signatureBase.$secret);
+
+        $endpoint = "https://api.cloudinary.com/v1_1/{$cloud}/{$resourceType}/upload";
+        $response = Http::timeout(60)
+            ->asMultipart()
+            ->attach('file', fopen($filePath, 'r'), $filename ?: basename($filePath))
+            ->post($endpoint, [
+                'api_key' => $key,
+                'timestamp' => $timestamp,
+                'signature' => $signature,
+                'folder' => $folder,
+                'public_id' => $publicId,
+            ]);
+
+        if (! $response->successful()) {
+            $msg = data_get($response->json(), 'error.message', 'Cloudinary upload failed.');
+            throw new InvalidUploadException('Cloud upload failed: '.$msg);
+        }
+
+        $secureUrl = (string) $response->json('secure_url');
+        $public = (string) $response->json('public_id');
+        if ($secureUrl === '' || $public === '') {
+            throw new InvalidUploadException('Cloud upload failed: invalid response.');
+        }
+
+        return ['secure_url' => $secureUrl, 'public_id' => $public];
+    }
+
+    private function cloudinaryTransformUrl(string $url, string $transform): string
+    {
+        // Insert transformation after /upload/
+        return preg_replace('#/upload/#', '/upload/'.$transform.'/', $url, 1) ?: $url;
+    }
+
+    private function tempFile(string $bytes, string $ext): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'et_up_');
+        if ($tmp === false) {
+            throw new InvalidUploadException('Unable to allocate temporary file.');
+        }
+        $path = $tmp.'.'.$ext;
+        @rename($tmp, $path);
+        file_put_contents($path, $bytes);
+        return $path;
+    }
+
+    private function safeDirectory(string $directory): string
+    {
+        return trim(preg_replace('/[^a-zA-Z0-9\/_-]/', '', $directory) ?: 'uploads/products', '/');
     }
 
     private function assertPublicIp(string $ip): void
