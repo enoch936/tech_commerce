@@ -42,6 +42,7 @@ class MigrateMediaToCloudinary extends Command
             ['banners', 'mobile_image_url', 'uploads/banners'],
             ['review_images', 'url', 'uploads/reviews'],
             ['customer_product_photos', 'url', 'uploads/customer-photos'],
+            ['services', 'image_url', 'uploads/services'],
         ] as [$table, $column, $folder]) {
             $res = $this->migrateColumn($table, $column, $folder, $dry, $budget);
             $updated += $res['updated'];
@@ -254,6 +255,7 @@ class MigrateMediaToCloudinary extends Command
         }
     }
 }
+
 
 
 
