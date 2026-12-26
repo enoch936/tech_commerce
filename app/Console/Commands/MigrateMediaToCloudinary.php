@@ -136,13 +136,7 @@ class MigrateMediaToCloudinary extends Command
             $alt = storage_path('app/public/' . ltrim(preg_replace('#^/storage/#', '', $url), '/'));
             if (is_file($alt)) $localPath = $alt;
             else {
-                // Fallback: try fetching from own app URL (useful on deployed instance where local file was lost)
-                $appUrl = rtrim((string) config('app.url'), '/');
-                if ($appUrl !== '' && str_starts_with($url, '/')) {
-                    $remote = $appUrl . $url;
-                    $uploaded = $this->uploadRemoteToCloudinary($remote, $folder);
-                    if ($uploaded) return $uploaded;
-                }
+                // Do NOT self-fetch app URLs during boot (can deadlock php -S single-threaded server).
                 // Last resort for orphaned missing runtime uploads: use Cloudinary-hosted placeholder so DB contains only Cloudinary URLs.
                 $placeholder = public_path('assets/img/product-placeholder.svg');
                 if (is_file($placeholder)) {
@@ -246,6 +240,7 @@ class MigrateMediaToCloudinary extends Command
         }
     }
 }
+
 
 
 
