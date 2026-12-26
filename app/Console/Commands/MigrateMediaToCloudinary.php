@@ -30,7 +30,7 @@ class MigrateMediaToCloudinary extends Command
         $updated = 0;
         $failed = 0;
         $remaining = 0;
-        $budget = 80; // keep boot fast on shared/single-threaded runtimes
+        $budget = 15; // keep boot fast on shared/single-threaded runtimes
 
         foreach ([
             ['product_images', 'url', 'uploads/products'],
@@ -72,7 +72,9 @@ class MigrateMediaToCloudinary extends Command
     {
         if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) return ['updated'=>0,'failed'=>0,'remaining'=>0];
         $count = 0; $failed = 0; $remaining = 0;
-        DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count, &$failed, &$remaining, &$budget) {
+        DB::table($table)->whereNotNull($column)->where($column, '!=', '')
+            ->where($column, 'not like', '%res.cloudinary.com/%')
+            ->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count, &$failed, &$remaining, &$budget) {
             foreach ($rows as $row) {
                 $old = (string) $row->{$column};
                 if (trim($old) === '' || str_contains($old, 'res.cloudinary.com/')) continue;
@@ -222,7 +224,7 @@ class MigrateMediaToCloudinary extends Command
         $signature = sha1(collect($paramsToSign)->map(fn ($v, $k) => $k . '=' . $v)->implode('&') . $secret);
 
         $endpoint = "https://api.cloudinary.com/v1_1/{$cloud}/{$resourceType}/upload";
-        $response = Http::timeout(120)->asMultipart()
+        $response = Http::timeout(30)->connectTimeout(8)->asMultipart()
             ->attach('file', fopen($filePath, 'r'), $filename)
             ->post($endpoint, [
                 'api_key' => $key,
@@ -239,7 +241,20 @@ class MigrateMediaToCloudinary extends Command
             return null;
         }
         $url = (string) $response->json('secure_url');
-        return $url !== '' ? $url : null;
+        if ($url === '' || !str_contains($url, 'res.cloudinary.com/')) return null;
+
+        // Verify the Cloudinary delivery URL before persisting it or deleting any local original.
+        try {
+            if (!Http::timeout(12)->connectTimeout(6)->head($url)->successful()) {
+                Log::warning('Cloudinary URL verification failed: ' . $url);
+                return null;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Cloudinary URL verification failed: ' . $url . ' :: ' . $e->getMessage());
+            return null;
+        }
+
+        return $url;
     }
 
     private function deleteLocalIfSafe(string $url): void

@@ -93,7 +93,7 @@ class AppServiceProvider extends ServiceProvider
                     && (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET')) !== '';
                 if ($cloudReady && ! is_file($cloudMarker)) {
                     $lock = storage_path('framework/.cloudinary_migrating.lock');
-                    $lockOk = !is_file($lock) || (time() - (int) @filemtime($lock) > 300);
+                    $lockOk = !is_file($lock) || (time() - (int) @filemtime($lock) > 45);
                     if ($lockOk) {
                         @file_put_contents($lock, (string) time());
                         $cmd = new \App\Console\Commands\MigrateMediaToCloudinary();
