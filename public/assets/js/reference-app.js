@@ -9,6 +9,8 @@
     if (!url) return '';
     const s = String(url);
     if (!s.includes('res.cloudinary.com/') || !s.includes('/upload/')) return s;
+    // Avoid inserting transforms twice into an already optimized URL.
+    if (/\/upload\/[^/]*(?:f_auto|q_auto|dpr_auto|c_limit|w_)/.test(s)) return s;
     const t = ['f_auto','q_auto','dpr_auto'];
     if (w) t.push('c_limit','w_'+w);
     return s.replace('/upload/', '/upload/' + t.join(',') + '/');
