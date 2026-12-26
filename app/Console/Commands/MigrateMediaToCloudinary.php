@@ -30,7 +30,7 @@ class MigrateMediaToCloudinary extends Command
         $updated = 0;
         $failed = 0;
         $remaining = 0;
-        $budget = 10; // keep boot fast on shared/single-threaded runtimes
+        $budget = 80; // keep boot fast on shared/single-threaded runtimes
 
         foreach ([
             ['product_images', 'url', 'uploads/products'],
@@ -255,6 +255,7 @@ class MigrateMediaToCloudinary extends Command
         }
     }
 }
+
 
 
 

@@ -52,6 +52,15 @@ Route::get('/__media_status', function () {
     $out['_marker_v9'] = is_file($marker);
     $out['_lock'] = is_file($lock);
     $out['_cloudinary_configured'] = filled(config('services.cloudinary.cloud_name')) && filled(config('services.cloudinary.api_key')) && filled(config('services.cloudinary.api_secret'));
+    $out['_library_file_exists'] = is_file(public_path('assets/img/library/photo-1496181133206-80ce9b88a853.jpg'));
+    $out['_placeholder_exists'] = is_file(public_path('assets/img/product-placeholder.svg'));
+    $logPath = storage_path('logs/laravel.log');
+    if (is_file($logPath)) {
+        $lines = @file($logPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        foreach (array_slice($lines ?: [], -60) as $line) {
+            if (str_contains($line, 'Cloudinary') || str_contains($line, 'media references') || str_contains($line, 'Missing local') || str_contains($line, 'upload failed')) $out['_last_log'][] = substr($line, 0, 300);
+        }
+    }
     return response()->json($out);
 });
 
