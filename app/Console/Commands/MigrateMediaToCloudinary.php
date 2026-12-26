@@ -122,19 +122,75 @@ class MigrateMediaToCloudinary extends Command
     {
         $url = trim($url);
         if ($url === '') return null;
-        if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) return null;
+
+        // Already on Cloudinary
+        if (str_contains($url, 'res.cloudinary.com/')) return null;
+
+        // Remote non-Cloudinary URL: download then upload to Cloudinary
+        if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) {
+            return $this->uploadRemoteToCloudinary($url, $folder);
+        }
 
         $localPath = public_path(ltrim($url, '/'));
         if (!is_file($localPath)) {
             $alt = storage_path('app/public/' . ltrim(preg_replace('#^/storage/#', '', $url), '/'));
             if (is_file($alt)) $localPath = $alt;
-            else { $this->warn("Missing local file: {$url}"); return null; }
+            else {
+                // Fallback: try fetching from own app URL (useful on deployed instance where local file was lost)
+                $appUrl = rtrim((string) config('app.url'), '/');
+                if ($appUrl !== '' && str_starts_with($url, '/')) {
+                    $remote = $appUrl . $url;
+                    $uploaded = $this->uploadRemoteToCloudinary($remote, $folder);
+                    if ($uploaded) return $uploaded;
+                }
+                // Last resort for orphaned missing runtime uploads: use Cloudinary-hosted placeholder so DB contains only Cloudinary URLs.
+                $placeholder = public_path('assets/img/product-placeholder.svg');
+                if (is_file($placeholder)) {
+                    $uploaded = $this->uploadToCloudinary($placeholder, 'uploads/placeholders', 'product-placeholder', 'image', 'product-placeholder.svg');
+                    if ($uploaded) {
+                        Log::warning("Missing local media file replaced with placeholder: {$url}");
+                        return $uploaded;
+                    }
+                }
+                Log::warning("Missing local media file: {$url}");
+                try { $this->warn("Missing local file: {$url}"); } catch (\Throwable $e) {}
+                return null;
+            }
         }
 
         $mime = strtolower((string) (new \finfo(FILEINFO_MIME_TYPE))->file($localPath));
         $resourceType = str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'image/') ? 'image' : 'raw');
         $publicId = pathinfo($localPath, PATHINFO_FILENAME) . '-' . substr(sha1($url), 0, 8);
         return $this->uploadToCloudinary($localPath, $folder, $publicId, $resourceType, basename($localPath));
+    }
+
+    private function uploadRemoteToCloudinary(string $url, string $folder): ?string
+    {
+        try {
+            $tmp = tempnam(sys_get_temp_dir(), 'etmig_');
+            if ($tmp === false) return null;
+            $resp = Http::timeout(30)->withOptions(['sink' => $tmp])->get($url);
+            if (!$resp->successful() || !is_file($tmp) || filesize($tmp) <= 0) { @unlink($tmp); return null; }
+            $mime = strtolower((string) (new \finfo(FILEINFO_MIME_TYPE))->file($tmp));
+            $ext = match(true) {
+                str_contains($mime, 'jpeg') => 'jpg',
+                str_contains($mime, 'png') => 'png',
+                str_contains($mime, 'webp') => 'webp',
+                str_contains($mime, 'gif') => 'gif',
+                str_contains($mime, 'svg') => 'svg',
+                str_contains($mime, 'mp4') => 'mp4',
+                str_contains($mime, 'webm') => 'webm',
+                default => pathinfo(parse_url($url, PHP_URL_PATH) ?: 'file', PATHINFO_EXTENSION) ?: 'bin',
+            };
+            $resourceType = str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'image/') ? 'image' : 'raw');
+            $publicId = pathinfo(parse_url($url, PHP_URL_PATH) ?: 'remote', PATHINFO_FILENAME) . '-' . substr(sha1($url), 0, 8);
+            $uploaded = $this->uploadToCloudinary($tmp, $folder, $publicId, $resourceType, $publicId . '.' . $ext);
+            @unlink($tmp);
+            return $uploaded;
+        } catch (\Throwable $e) {
+            Log::warning('Remote media migration failed: ' . $url . ' :: ' . $e->getMessage());
+            return null;
+        }
     }
 
     private function cloudinaryEnabled(): bool
@@ -190,6 +246,8 @@ class MigrateMediaToCloudinary extends Command
         }
     }
 }
+
+
 
 
 
