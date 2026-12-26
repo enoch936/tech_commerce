@@ -33,37 +33,6 @@ use App\Http\Controllers\Storefront\ProductController as StorefrontProductContro
 use App\Http\Controllers\Storefront\PublicPageController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/__media_status', function () {
-    $out = [];
-    $tables = [
-        ['product_images','url'],['products','primary_image_url'],['categories','image_path'],['categories','thumb_path'],
-        ['brands','logo_path'],['banners','image_url'],['banners','mobile_image_url'],['services','image_url'],
-    ];
-    foreach ($tables as [$t,$c]) {
-        if (!\Illuminate\Support\Facades\Schema::hasTable($t) || !\Illuminate\Support\Facades\Schema::hasColumn($t,$c)) continue;
-        $total = \Illuminate\Support\Facades\DB::table($t)->whereNotNull($c)->where($c,'!=','')->count();
-        $cloud = \Illuminate\Support\Facades\DB::table($t)->where($c,'like','%res.cloudinary.com/%')->count();
-        $local = \Illuminate\Support\Facades\DB::table($t)->whereNotNull($c)->where($c,'!=','')->where($c,'not like','http%')->count();
-        $httpOther = \Illuminate\Support\Facades\DB::table($t)->where($c,'like','http%')->where($c,'not like','%res.cloudinary.com/%')->count();
-        $out["$t.$c"] = compact('total','cloud','local','httpOther');
-    }
-    $marker = storage_path('framework/.cloudinary_migrated_v9');
-    $lock = storage_path('framework/.cloudinary_migrating.lock');
-    $out['_marker_v9'] = is_file($marker);
-    $out['_lock'] = is_file($lock);
-    $out['_cloudinary_configured'] = filled(config('services.cloudinary.cloud_name')) && filled(config('services.cloudinary.api_key')) && filled(config('services.cloudinary.api_secret'));
-    $out['_library_file_exists'] = is_file(public_path('assets/img/library/photo-1496181133206-80ce9b88a853.jpg'));
-    $out['_placeholder_exists'] = is_file(public_path('assets/img/product-placeholder.svg'));
-    $logPath = storage_path('logs/laravel.log');
-    if (is_file($logPath)) {
-        $lines = @file($logPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        foreach (array_slice($lines ?: [], -60) as $line) {
-            if (str_contains($line, 'Cloudinary') || str_contains($line, 'media references') || str_contains($line, 'Missing local') || str_contains($line, 'upload failed')) $out['_last_log'][] = substr($line, 0, 300);
-        }
-    }
-    return response()->json($out);
-});
-
 Route::get('/', function () {
     $config = \App\Models\HomepageSection::query()->where('key', 'reference_config')->value('content') ?: [];
     $settings = \App\Models\StoreSetting::query()->whereIn('key', ['store.address','store.phone','store.email','store.announcement'])->pluck('value', 'key');
