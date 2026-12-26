@@ -249,7 +249,28 @@ class StorefrontSeeder extends Seeder
             'School and office' => 'photo-1601924994987-69e26d50dc26',
         ];
 
-        return '/assets/img/library/'.($images[$name] ?? 'photo-1556742049-0cfed4f6a45d').'.jpg';
+        return $this->cloudUrl(
+            '/assets/img/library/'.($images[$name] ?? 'photo-1556742049-0cfed4f6a45d').'.jpg',
+            'uploads/categories',
+        );
+    }
+
+    /**
+     * Resolve seeded media to the Cloudinary URL produced by the media migration.
+     * Keeps seeded database rows Cloudinary-only on every deploy/reseed.
+     */
+    private function cloudUrl(string $localUrl, string $folder): string
+    {
+        $cloud = (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME'));
+        if ($cloud === '') {
+            return $localUrl;
+        }
+
+        $base = trim((string) (config('services.cloudinary.folder') ?: env('CLOUDINARY_FOLDER', 'tech_commerce')), '/');
+        $publicId = pathinfo($localUrl, PATHINFO_FILENAME).'-'.substr(sha1($localUrl), 0, 8);
+        $path = trim($base ? $base.'/'.$folder : $folder, '/');
+
+        return "https://res.cloudinary.com/{$cloud}/image/upload/{$path}/{$publicId}.jpg";
     }
 
     private function seedProducts(array $categoryMap): array
@@ -313,7 +334,7 @@ class StorefrontSeeder extends Seeder
                     'is_in_stock' => $row['stock'] > 0,
                     'stock_quantity' => $row['stock'],
                     'low_stock_threshold' => 3,
-                    'primary_image_url' => sprintf('/assets/img/products/p%02d-0.jpg', $sequence + 1),
+                    'primary_image_url' => $this->cloudUrl(sprintf('/assets/img/products/p%02d-0.jpg', $sequence + 1), 'uploads/products'),
                     'meta' => [
                         'source' => 'Easy Tech supplied storefront',
                         'home_id' => $sequence < 15 ? $sequence + 1 : null,
@@ -343,7 +364,11 @@ class StorefrontSeeder extends Seeder
             }
 
             foreach ([0, 1, 2] as $view) {
-                $url = sprintf('/assets/img/products/p%02d-%d.jpg', $sequence + 1, $view);
+                $localUrl = sprintf('/assets/img/products/p%02d-%d.jpg', $sequence + 1, $view);
+                $publicId = pathinfo($localUrl, PATHINFO_FILENAME).'-'.substr(sha1($localUrl), 0, 8);
+                $existing = ProductImage::query()->where('product_id', $product->id)
+                    ->where('url', 'like', '%'.$publicId.'%')->first();
+                $url = $existing?->url ?: $this->cloudUrl($localUrl, 'uploads/products');
                 ProductImage::query()->updateOrCreate(
                     ['product_id' => $product->id, 'url' => $url],
                     [
@@ -447,9 +472,9 @@ class StorefrontSeeder extends Seeder
                     'types' => self::TYPES,
                     'icons' => self::ICONS,
                     'colours' => self::COLOURS,
-                    'strip' => self::STRIP,
-                    'slides' => self::SLIDES,
-                    'banners' => self::BANNERS,
+                    'strip' => array_map(fn ($row) => [...array_slice($row, 0, -1), $this->cloudUrl(end($row), 'uploads/homepage')], self::STRIP),
+                    'slides' => array_map(fn ($row) => [...array_slice($row, 0, -1), $this->cloudUrl(end($row), 'uploads/homepage')], self::SLIDES),
+                    'banners' => array_map(fn ($row) => [...array_slice($row, 0, -1), $this->cloudUrl(end($row), 'uploads/homepage')], self::BANNERS),
                     'free_delivery_threshold' => 5000,
                     'delivery_days' => '1–3 days in Addis Ababa',
                     'returns_days' => '7 days',
@@ -473,7 +498,7 @@ class StorefrontSeeder extends Seeder
                 [
                     'title' => $title,
                     'subtitle' => $copy,
-                    'image_url' => $image,
+                    'image_url' => $this->cloudUrl($image, 'uploads/banners'),
                     'link_url' => '#shop|'.$cat,
                     'button_text' => 'Shop now',
                     'is_active' => true,
@@ -487,7 +512,7 @@ class StorefrontSeeder extends Seeder
                 [
                     'title' => $label,
                     'subtitle' => $cat,
-                    'image_url' => $image,
+                    'image_url' => $this->cloudUrl($image, 'uploads/banners'),
                     'link_url' => '#shop|'.$target,
                     'button_text' => 'Shop '.$cat,
                     'is_active' => true,
@@ -504,7 +529,7 @@ class StorefrontSeeder extends Seeder
                 [
                     'name' => $name,
                     'description' => $description,
-                    'image_url' => $image,
+                    'image_url' => $this->cloudUrl($image, 'uploads/services'),
                     'sort_order' => $index,
                     'is_active' => true,
                 ],
