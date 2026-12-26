@@ -29,6 +29,8 @@ class MigrateMediaToCloudinary extends Command
 
         $updated = 0;
         $failed = 0;
+        $remaining = 0;
+        $budget = 10; // keep boot fast on shared/single-threaded runtimes
 
         foreach ([
             ['product_images', 'url', 'uploads/products'],
@@ -41,31 +43,41 @@ class MigrateMediaToCloudinary extends Command
             ['review_images', 'url', 'uploads/reviews'],
             ['customer_product_photos', 'url', 'uploads/customer-photos'],
         ] as [$table, $column, $folder]) {
-            $res = $this->migrateColumn($table, $column, $folder, $dry);
+            $res = $this->migrateColumn($table, $column, $folder, $dry, $budget);
             $updated += $res['updated'];
             $failed += $res['failed'];
+            $remaining += $res['remaining'];
+            $budget -= ($res['updated'] + $res['failed']);
+            if ($budget <= 0) { $remaining++; break; }
         }
-        $res = $this->migrateHomepageSections($dry);
-        $updated += $res['updated'];
-        $failed += $res['failed'];
+        if ($budget > 0) {
+            $res = $this->migrateHomepageSections($dry, $budget);
+            $updated += $res['updated'];
+            $failed += $res['failed'];
+            $remaining += $res['remaining'];
+        } else {
+            $remaining++;
+        }
 
-        $msg = ($dry ? 'Would update ' : 'Updated ') . $updated . ' media references. Failed: '.$failed.'.';
+        $msg = ($dry ? 'Would update ' : 'Updated ') . $updated . ' media references. Failed: '.$failed.'. Remaining: '.$remaining.'.';
         Log::info($msg);
         try { $this->info($msg); } catch (\Throwable $e) {}
 
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        // Success only when there is nothing left to migrate.
+        return ($failed === 0 && $remaining === 0) ? self::SUCCESS : self::FAILURE;
     }
 
-    private function migrateColumn(string $table, string $column, string $folder, bool $dry): array
+    private function migrateColumn(string $table, string $column, string $folder, bool $dry, int $budget = 10): array
     {
-        if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) return ['updated'=>0,'failed'=>0];
-        $count = 0; $failed = 0;
-        DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count, &$failed) {
+        if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) return ['updated'=>0,'failed'=>0,'remaining'=>0];
+        $count = 0; $failed = 0; $remaining = 0;
+        DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')->chunkById(100, function ($rows) use ($table, $column, $folder, $dry, &$count, &$failed, &$remaining, &$budget) {
             foreach ($rows as $row) {
                 $old = (string) $row->{$column};
-                if (trim($old) === '' || str_starts_with($old, 'http://') || str_starts_with($old, 'https://')) continue;
+                if (trim($old) === '' || str_contains($old, 'res.cloudinary.com/')) continue;
+                if ($budget <= 0) { $remaining++; continue; }
                 $new = $this->uploadIfLocal($old, $folder);
-                if ($new === null || $new === $old) { $failed++; continue; }
+                if ($new === null || $new === $old) { $failed++; $budget--; continue; }
                 try { $this->line("{$table}#{$row->id}.{$column} -> cloudinary"); } catch (\Throwable $e) {}
                 if (!$dry) {
                     $payload = [$column => $new];
@@ -73,16 +85,16 @@ class MigrateMediaToCloudinary extends Command
                     DB::table($table)->where('id', $row->id)->update($payload);
                     $this->deleteLocalIfSafe($old);
                 }
-                $count++;
+                $count++; $budget--;
             }
         });
-        return ['updated'=>$count,'failed'=>$failed];
+        return ['updated'=>$count,'failed'=>$failed,'remaining'=>$remaining];
     }
 
-    private function migrateHomepageSections(bool $dry): array
+    private function migrateHomepageSections(bool $dry, int $budget = 10): array
     {
-        if (!Schema::hasTable('homepage_sections')) return ['updated'=>0,'failed'=>0];
-        $count = 0; $failed = 0;
+        if (!Schema::hasTable('homepage_sections')) return ['updated'=>0,'failed'=>0,'remaining'=>0];
+        $count = 0; $failed = 0; $remaining = 0;
         $rows = DB::table('homepage_sections')->get();
         foreach ($rows as $row) {
             $content = $row->content;
@@ -93,18 +105,20 @@ class MigrateMediaToCloudinary extends Command
                 if (!isset($decoded[$key]) || !is_array($decoded[$key])) continue;
                 foreach ($decoded[$key] as $i => $item) {
                     if (!is_array($item)) continue;
-                    $lastIdx = count($item) - 1;
-                    if ($lastIdx >= 0 && is_string($item[$lastIdx])) {
-                        $old = $item[$lastIdx];
-                        if (trim($old) === '' || str_starts_with($old, 'http://') || str_starts_with($old, 'https://')) continue;
+                    foreach ($item as $idx => $val) {
+                        if (!is_string($val)) continue;
+                        $old = trim($val);
+                        if ($old === '' || str_contains($old, 'res.cloudinary.com/')) continue;
+                        if (!str_starts_with($old, 'http://') && !str_starts_with($old, 'https://') && !str_starts_with($old, '/')) continue;
+                        if ($budget <= 0) { $remaining++; continue; }
                         $new = $this->uploadIfLocal($old, 'uploads/homepage');
-                        if ($new !== null && $new !== $item[$lastIdx]) {
-                            $decoded[$key][$i][$lastIdx] = $new;
+                        if ($new !== null && $new !== $old) {
+                            $decoded[$key][$i][$idx] = $new;
                             $changed = true;
-                            $count++;
+                            $count++; $budget--;
                             try { $this->line("homepage_sections#{$row->id} {$key}[{$i}] -> cloudinary"); } catch (\Throwable $e) {}
                         } else {
-                            $failed++;
+                            $failed++; $budget--;
                         }
                     }
                 }
@@ -115,7 +129,7 @@ class MigrateMediaToCloudinary extends Command
                 DB::table('homepage_sections')->where('id', $row->id)->update($payload);
             }
         }
-        return ['updated'=>$count,'failed'=>$failed];
+        return ['updated'=>$count,'failed'=>$failed,'remaining'=>$remaining];
     }
 
     private function uploadIfLocal(string $url, string $folder): ?string
@@ -240,6 +254,9 @@ class MigrateMediaToCloudinary extends Command
         }
     }
 }
+
+
+
 
 
 

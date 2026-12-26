@@ -87,17 +87,23 @@ class AppServiceProvider extends ServiceProvider
                     Artisan::call('db:seed', ['--force' => true]);
                     @file_put_contents($seedMarker, now()->toDateTimeString());
                 }
-                $cloudMarker = storage_path('framework/.cloudinary_migrated_v7');
+                $cloudMarker = storage_path('framework/.cloudinary_migrated_v8');
                 $cloudReady = (string) (config('services.cloudinary.cloud_name') ?: env('CLOUDINARY_CLOUD_NAME')) !== ''
                     && (string) (config('services.cloudinary.api_key') ?: env('CLOUDINARY_API_KEY')) !== ''
                     && (string) (config('services.cloudinary.api_secret') ?: env('CLOUDINARY_API_SECRET')) !== '';
                 if ($cloudReady && ! is_file($cloudMarker)) {
-                    $cmd = new \App\Console\Commands\MigrateMediaToCloudinary();
-                    $cmd->setLaravel($this->app);
-                    $cmd->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), new \Symfony\Component\Console\Output\NullOutput()));
-                    $exit = $cmd->migrate(false);
-                    if ($exit === 0) {
-                        @file_put_contents($cloudMarker, now()->toDateTimeString());
+                    $lock = storage_path('framework/.cloudinary_migrating.lock');
+                    $lockOk = !is_file($lock) || (time() - (int) @filemtime($lock) > 300);
+                    if ($lockOk) {
+                        @file_put_contents($lock, (string) time());
+                        $cmd = new \App\Console\Commands\MigrateMediaToCloudinary();
+                        $cmd->setLaravel($this->app);
+                        $cmd->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), new \Symfony\Component\Console\Output\NullOutput()));
+                        $exit = $cmd->migrate(false);
+                        @unlink($lock);
+                        if ($exit === 0) {
+                            @file_put_contents($cloudMarker, now()->toDateTimeString());
+                        }
                     }
                 }
             } catch (\Throwable $e) {
@@ -283,5 +289,6 @@ class AppServiceProvider extends ServiceProvider
         }
     }
 }
+
 
 
